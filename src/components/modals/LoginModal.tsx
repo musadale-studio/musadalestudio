@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { X, Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "@/contexts/AppContext";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,6 @@ export function LoginModal() {
     if (isLoginModalOpen) {
       setIsSignUp(false);
       setEmail("");
-      setMuseName("");
       setMuseName("");
       setPassword("");
       setConfirmPassword("");
@@ -96,7 +95,7 @@ export function LoginModal() {
           navigate("/");
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       toast.error(error.message || "An error occurred");
     } finally {
       setLoading(false);
@@ -203,7 +202,7 @@ export function LoginModal() {
                   <span className="w-full border-t border-border" />
                 </div>
                 <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-background px-2 text-white">
+                  <span className="bg-background px-2 text-foreground">
                     First time here?
                   </span>
                 </div>
@@ -227,7 +226,7 @@ export function LoginModal() {
                   <span className="w-full border-t border-border" />
                 </div>
                 <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-background px-2 text-white">
+                  <span className="bg-background px-2 text-foreground">
                     Already have an account?
                   </span>
                 </div>

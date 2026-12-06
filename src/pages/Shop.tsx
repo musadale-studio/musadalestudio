@@ -8,7 +8,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { EmptyGridPlaceholder } from "@/components/shared/ContentGrid";
 
 const categories = ["All", "Templates", "Icons", "Fonts", "Graphics", "3D Assets", "UI Kits"];
 const sortOptions = ["Featured", "Newest", "Price: Low to High", "Price: High to Low", "Most Popular"];

@@ -1,11 +1,13 @@
 import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { RichTextEditor } from "@/components/shared/RichTextEditor";
-import { CheckSquare, Square, Trash2, Plus, Image, X, Lightbulb, Users, Box } from "lucide-react";
-import { Requirement, ChecklistItem, MoodImage } from "@/pages/NewProject";
+import { CheckSquare, Square, Trash2, Plus, Image, X, Lightbulb, Loader2, Users, Box } from "lucide-react";
+import { toast } from "sonner";
+import { useApp } from "@/contexts/AppContext";
+import type { Requirement, ChecklistItem, MoodImage } from "@/lib/projects";
+import { uploadToBucket } from "@/lib/storage";
 
 interface ProjectBrainstormProps {
-    onSave?: () => void;
     notes: string;
     setNotes: React.Dispatch<React.SetStateAction<string>>;
     checklistItems: ChecklistItem[];
@@ -19,7 +21,6 @@ interface ProjectBrainstormProps {
 }
 
 export function ProjectBrainstorm({
-    onSave,
     notes,
     setNotes,
     checklistItems,
@@ -36,6 +37,8 @@ export function ProjectBrainstorm({
     const [newResReq, setNewResReq] = useState("");
     const [lightImage, setLightImage] = useState<MoodImage | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const [isUploadingImages, setIsUploadingImages] = useState(false);
+    const { user } = useApp();
 
     const toggleItem = (id: number) => {
         setChecklistItems(prev =>
@@ -85,19 +88,30 @@ export function ProjectBrainstorm({
         }
     };
 
-    const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const files = e.target.files;
-        if (!files) return;
-        Array.from(files).forEach((file, index) => {
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                const src = ev.target?.result as string;
-                // Use unique timestamp + index
-                setMoodImages(prev => [...prev, { id: Date.now() + index, src, name: file.name }]);
-            };
-            reader.readAsDataURL(file);
-        });
+    // Moodboard images go to storage; only their URLs are kept in project state.
+    const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(e.target.files ?? []);
         if (fileInputRef.current) fileInputRef.current.value = "";
+        if (files.length === 0) return;
+        if (!user) {
+            toast.error("Please sign in to upload images");
+            return;
+        }
+
+        setIsUploadingImages(true);
+        try {
+            const uploaded = await Promise.all(
+                files.map(async (file, index) => {
+                    const { publicUrl } = await uploadToBucket("project-assets", `moodboard/${user.id}`, file);
+                    return { id: Date.now() + index, src: publicUrl, name: file.name };
+                }),
+            );
+            setMoodImages(prev => [...prev, ...uploaded]);
+        } catch (error) {
+            toast.error("Image upload failed", { description: (error as Error).message });
+        } finally {
+            setIsUploadingImages(false);
+        }
     };
 
     const removeImage = (id: number) => {
@@ -161,7 +175,7 @@ export function ProjectBrainstorm({
 
                     {/* Notes — large, responsive span */}
                     <div
-                        className="md:col-span-2 flex flex-col rounded-2xl border-2 border-border/60 bg-[#0a0a0a] overflow-hidden min-h-[400px]"
+                        className="md:col-span-2 flex flex-col rounded-2xl border-2 border-border/60 bg-background overflow-hidden min-h-[400px]"
                         style={{
                             backgroundImage: [
                                 "linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px)",
@@ -170,7 +184,7 @@ export function ProjectBrainstorm({
                             backgroundSize: "24px 24px",
                         }}
                     >
-                        <div className="p-4 border-b border-white/5 bg-white/[0.02] flex items-center justify-between">
+                        <div className="p-4 border-b border-foreground/5 bg-foreground/[0.02] flex items-center justify-between">
                             <span className="text-xs uppercase tracking-widest text-muted-foreground/50 font-bold">Notes & Research</span>
                             <span className="text-[10px] text-muted-foreground/30 italic">Autosaved</span>
                         </div>
@@ -183,13 +197,13 @@ export function ProjectBrainstorm({
                     </div>
 
                     {/* Checklist */}
-                    <div className="flex flex-col gap-3 rounded-2xl border-2 border-border/60 bg-[#0a0a0a] p-5 h-full">
+                    <div className="flex flex-col gap-3 rounded-2xl border-2 border-border/60 bg-background p-5 h-full">
                         <div className="flex items-center justify-between">
                             <span className="text-xs uppercase tracking-widest text-muted-foreground/50 font-bold">Checklist</span>
                             <span className="text-xs text-muted-foreground">{doneCount}/{totalCount}</span>
                         </div>
 
-                        <div className="h-1 w-full rounded-full bg-white/5 overflow-hidden">
+                        <div className="h-1 w-full rounded-full bg-foreground/5 overflow-hidden">
                             <div
                                 className="h-full rounded-full bg-primary transition-all duration-500"
                                 style={{ width: `${progressPercent}%` }}
@@ -206,7 +220,7 @@ export function ProjectBrainstorm({
                                 checklistItems.map(item => (
                                     <div
                                         key={item.id}
-                                        className="group flex items-center gap-2 py-1.5 px-2 rounded-lg hover:bg-white/5 transition-colors"
+                                        className="group flex items-center gap-2 py-1.5 px-2 rounded-lg hover:bg-foreground/5 transition-colors"
                                     >
                                         <button
                                             onClick={() => toggleItem(item.id)}
@@ -250,14 +264,14 @@ export function ProjectBrainstorm({
                     </div>
 
                     {/* Moodboard */}
-                    <div className="flex flex-col gap-3 rounded-2xl border-2 border-border/60 bg-[#0a0a0a] p-5 h-fit min-h-[260px] shadow-xl shadow-white/5">
+                    <div className="flex flex-col gap-3 rounded-2xl border-2 border-border/60 bg-background p-5 h-fit min-h-[260px] shadow-xl shadow-foreground/5">
                         <div className="flex items-center justify-between">
                             <span className="text-xs uppercase tracking-widest text-muted-foreground/50 font-bold">Moodboard</span>
                             <button
                                 onClick={() => fileInputRef.current?.click()}
                                 className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
                             >
-                                <Plus className="h-3 w-3" />
+                                {isUploadingImages ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
                                 Add
                             </button>
                         </div>
@@ -277,7 +291,7 @@ export function ProjectBrainstorm({
                                 className="flex flex-col items-center justify-center gap-2 min-h-[120px] flex-1 rounded-xl border border-dashed border-border/40 text-muted-foreground/40 hover:border-primary/50 hover:text-muted-foreground transition-all"
                             >
                                 <Image className="h-6 w-6" />
-                                <span className="text-xs">Upload images</span>
+                                <span className="text-xs">{isUploadingImages ? "Uploading..." : "Upload images"}</span>
                             </button>
                         ) : (
                             <div className="grid grid-cols-3 gap-2 max-h-[250px] overflow-y-auto pr-1 custom-scrollbar">
@@ -311,7 +325,7 @@ export function ProjectBrainstorm({
                     </div>
 
                     {/* Crew Requirements */}
-                    <div className="flex flex-col gap-3 rounded-2xl border-2 border-border/60 bg-[#0a0a0a] p-5 h-fit min-h-[260px] shadow-lg shadow-blue-500/5">
+                    <div className="flex flex-col gap-3 rounded-2xl border-2 border-border/60 bg-background p-5 h-fit min-h-[260px] shadow-lg shadow-blue-500/5">
                         <div className="flex items-center gap-2">
                             <Users className="h-3.5 w-3.5 text-blue-400" />
                             <span className="text-xs uppercase tracking-widest text-muted-foreground/50 font-bold">Crew Requirements</span>
@@ -327,7 +341,7 @@ export function ProjectBrainstorm({
                                         initial={{ opacity: 0, x: -5 }}
                                         animate={{ opacity: 1, x: 0 }}
                                         key={req.id}
-                                        className="group flex items-center gap-2 py-1.5 px-2 rounded-lg hover:bg-white/5 transition-colors"
+                                        className="group flex items-center gap-2 py-1.5 px-2 rounded-lg hover:bg-foreground/5 transition-colors"
                                     >
                                         <button onClick={() => toggleRequirement('crew', req.id)} className="shrink-0 text-muted-foreground hover:text-primary transition-colors">
                                             {req.done ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4" />}
@@ -365,7 +379,7 @@ export function ProjectBrainstorm({
                     </div>
 
                     {/* Resource Requirements */}
-                    <div className="flex flex-col gap-3 rounded-2xl border-2 border-border/60 bg-[#0a0a0a] p-5 h-fit min-h-[260px] shadow-lg shadow-purple-500/5">
+                    <div className="flex flex-col gap-3 rounded-2xl border-2 border-border/60 bg-background p-5 h-fit min-h-[260px] shadow-lg shadow-purple-500/5">
                         <div className="flex items-center gap-2">
                             <Box className="h-3.5 w-3.5 text-purple-400" />
                             <span className="text-xs uppercase tracking-widest text-muted-foreground/50 font-bold">Resource Requirements</span>
@@ -381,7 +395,7 @@ export function ProjectBrainstorm({
                                         initial={{ opacity: 0, x: -5 }}
                                         animate={{ opacity: 1, x: 0 }}
                                         key={req.id}
-                                        className="group flex items-center gap-2 py-1.5 px-2 rounded-lg hover:bg-white/5 transition-colors"
+                                        className="group flex items-center gap-2 py-1.5 px-2 rounded-lg hover:bg-foreground/5 transition-colors"
                                     >
                                         <button onClick={() => toggleRequirement('resource', req.id)} className="shrink-0 text-muted-foreground hover:text-primary transition-colors">
                                             {req.done ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4" />}

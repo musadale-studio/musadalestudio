@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import { Bookmark, Clock, Heart, FolderOpen } from "lucide-react";
-import { EmptyGridPlaceholder } from "@/components/shared/ContentGrid";
+import { Bookmark, Clock, Heart } from "lucide-react";
+import { EmptyGridPlaceholder } from "@/components/shared/EmptyGridPlaceholder";
 
 const tabs = [
   { id: "all", label: "All Saved", icon: Bookmark },

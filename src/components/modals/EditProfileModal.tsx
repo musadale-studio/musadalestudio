@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Camera, X } from "lucide-react";
+import { Camera } from "lucide-react";
 import {
     Dialog,
     DialogContent,
@@ -116,7 +116,7 @@ export function EditProfileModal({
                 setUploading(true);
                 try {
                     finalPhotoUrl = await uploadPhoto(photoFile);
-                } catch (error: any) {
+                } catch (error) {
                     toast.error("Failed to upload photo: " + error.message);
                     setUploading(false);
                     setLoading(false);
@@ -125,7 +125,7 @@ export function EditProfileModal({
                 setUploading(false);
             }
 
-            const { error } = await (supabase.from("profiles") as any)
+            const { error } = await supabase.from("profiles")
                 .update({
                     muse_name: museName.trim(),
                     photo_url: finalPhotoUrl.trim() || null,
@@ -141,7 +141,7 @@ export function EditProfileModal({
             toast.success("Profile updated successfully!");
             onProfileUpdated();
             onClose();
-        } catch (error: any) {
+        } catch (error) {
             toast.error(error.message || "Failed to update profile");
         } finally {
             setLoading(false);
@@ -180,7 +180,7 @@ export function EditProfileModal({
                                         className="w-full h-full object-cover"
                                     />
                                 ) : (
-                                    <Camera className="h-8 w-8 text-white" />
+                                    <Camera className="h-8 w-8 text-foreground" />
                                 )}
                             </div>
                             <div className="flex-1 space-y-2">

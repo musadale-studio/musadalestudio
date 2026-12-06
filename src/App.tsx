@@ -1,7 +1,5 @@
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createBrowserRouter, RouterProvider, Navigate } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { AppProvider } from "@/contexts/AppContext";
@@ -19,14 +17,11 @@ import Saved from "./pages/Saved";
 import Inbox from "./pages/Inbox";
 import Admin from "./pages/Admin";
 import Workshelf from "./pages/Workshelf";
-import NewProject from "./pages/NewProject";
+import ProjectEditor from "./pages/ProjectEditor";
 import About from "./pages/About";
 import NotFound from "./pages/NotFound";
 import ClusterView from "./pages/ClusterView";
 import PublicProjectView from "./pages/PublicProjectView";
-
-const queryClient = new QueryClient();
-
 
 const router = createBrowserRouter([
   {
@@ -47,11 +42,10 @@ const router = createBrowserRouter([
       { path: "profile/:userId", element: <Profile /> },
       { path: "cluster/:id", element: <ClusterView /> },
       { path: "calls", element: <Calls /> },
-
       { path: "workshelf", element: <Workshelf /> },
       { path: "saved", element: <Saved /> },
       { path: "inbox", element: <Inbox /> },
-      { path: "project/:id/:tab?", element: <NewProject /> },
+      { path: "project/:id/:tab?", element: <ProjectEditor /> },
       { path: "public/project/:id", element: <PublicProjectView /> },
       { path: "newproject", element: <Navigate to="/project/new" replace /> },
       { path: "*", element: <NotFound /> },
@@ -64,19 +58,16 @@ const router = createBrowserRouter([
 ]);
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
-      <TooltipProvider>
-        <AppProvider>
-          <ProfileProvider>
-            <Toaster />
-            <Sonner />
-            <RouterProvider router={router} />
-          </ProfileProvider>
-        </AppProvider>
-      </TooltipProvider>
-    </ThemeProvider>
-  </QueryClientProvider>
+  <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
+    <TooltipProvider>
+      <AppProvider>
+        <ProfileProvider>
+          <Toaster />
+          <RouterProvider router={router} />
+        </ProfileProvider>
+      </AppProvider>
+    </TooltipProvider>
+  </ThemeProvider>
 );
 
 export default App;

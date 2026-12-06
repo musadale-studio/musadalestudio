@@ -1,15 +1,13 @@
 import { motion } from "framer-motion";
-import { FolderOpen, Lock, Globe, ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
     AlertDialog,
-    AlertDialogAction,
     AlertDialogCancel,
     AlertDialogContent,
     AlertDialogDescription,
-    AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -18,33 +16,37 @@ import { Label } from "@/components/ui/label";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useApp } from "@/contexts/AppContext";
+import { removePublicFiles } from "@/lib/storage";
+import {
+    PROJECT_STATUS_LABELS,
+    deleteProjectFiles,
+    fetchProjectImageUrls,
+    findDuplicateProjectTitle,
+    getWorkshelfTab,
+    statusFilterForTab,
+    type ProjectItem,
+} from "@/lib/projects";
 
-export interface ProjectItem {
-    id: string;
-    name: string;
-    count: number;
-    isPrivate: boolean;
-    type: "project" | "cluster";
-    status?: "planning" | "ongoing" | "out_for_call" | "completed";
-    thumbnail?: string;
-    deleted_at?: string;
-    parent_id?: string | null;
-}
-
-export interface ProjectCardProps {
+interface ProjectCardProps {
     project: ProjectItem;
-    index?: number;
+    index: number;
     isVisitor?: boolean;
+    /** Called after a successful move/delete/restore, in addition to the global refresh. */
+    onRefresh?: () => void;
 }
 
-export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { project: ProjectItem, index: number, isVisitor?: boolean, onRefresh?: () => void }) {
+export function ProjectCard({ project, index, isVisitor = false, onRefresh }: ProjectCardProps) {
     const navigate = useNavigate();
-    const { setIsCreateClusterModalOpen, setEditingCluster, activeWorkshelfTab } = useApp();
+    const { setIsCreateClusterModalOpen, setEditingCluster, activeWorkshelfTab, refreshProjects } = useApp();
+    const afterChange = () => {
+        onRefresh?.();
+        refreshProjects();
+    };
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [confirmTitle, setConfirmTitle] = useState("");
 
     const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
-    const [clusters, setClusters] = useState<any[]>([]);
+    const [clusters, setClusters] = useState<{ id: string; title: string; status: string | null }[]>([]);
     const [isLoadingClusters, setIsLoadingClusters] = useState(false);
     const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
     const [deleteSubProjects, setDeleteSubProjects] = useState(false);
@@ -54,16 +56,6 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
     const [conflictRenameValue, setConflictRenameValue] = useState("");
 
     const isDeleted = !!project.deleted_at;
-
-    const getStatusLabel = (status?: string) => {
-        switch (status) {
-            case "planning": return "Planning";
-            case "ongoing": return "On-going";
-            case "out_for_call": return "Out for call";
-            case "completed": return "Completed";
-            default: return "";
-        }
-    };
 
     const handleRestore = async (e?: React.MouseEvent, titleToUse?: string, forceSameName: boolean = false) => {
         if (e) e.stopPropagation();
@@ -75,17 +67,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
 
             if (!forceSameName) {
                 // Check if a project with the same name exists in workshelf (not deleted)
-                const { data: existingProject, error: checkErr } = await supabase
-                    .from('projects')
-                    .select('id')
-                    .ilike('title', finalTitle.trim())
-                    .eq('user_id', user.id)
-                    .is('deleted_at', null)
-                    .neq('id', project.id);
-
-                if (checkErr) throw checkErr;
-
-                if (existingProject && existingProject.length > 0) {
+                if (await findDuplicateProjectTitle(user.id, finalTitle, project.id)) {
                     if (!titleToUse) {
                         // Initial restore attempt, open conflict modal
                         setConflictRenameValue(project.name);
@@ -112,10 +94,8 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
             setIsRestoreConflictModalOpen(false);
             
             // Auto routing
-            const targetTab = (project.status === "ongoing" || project.status === "completed") ? "my-projects" : "work-in-progress";
-            navigate(`/workshelf?tab=${targetTab}`);
-
-            if (onRefresh) onRefresh();
+            navigate(`/workshelf?tab=${getWorkshelfTab(project.status)}`);
+            afterChange();
         } catch (error) {
             toast.error("Failed to restore project");
             console.error(error);
@@ -140,13 +120,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                     query = query.neq('id', project.parent_id);
                 }
 
-                const activeTab = (activeWorkshelfTab as string) || "work-in-progress";
-
-                if (activeTab === "my-projects") {
-                    query = query.or('status.eq.ongoing,status.eq.completed');
-                } else {
-                    query = query.or('status.eq.planning,status.is.null');
-                }
+                query = query.or(statusFilterForTab(activeWorkshelfTab === "my-projects" ? "my-projects" : "work-in-progress"));
 
                 const { data } = await query;
                 if (data) setClusters(data);
@@ -168,9 +142,9 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                 .eq('id', project.id);
 
             if (error) throw error;
-            toast.success("Moved to cluster successfully");
+            toast.success(clusterId === "standalone" ? "Moved out of the cluster" : "Moved to cluster successfully");
             setIsMoveModalOpen(false);
-            if (onRefresh) onRefresh();
+            afterChange();
         } catch (error) {
             toast.error("Failed to move project");
             console.error(error);
@@ -196,21 +170,24 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                     if (upErr) throw upErr;
                 }
 
-                // 2. Hard delete cluster
+                // 2. Hard delete cluster, then its cover image file
                 const { error: delErr } = await supabase
                     .from('projects')
                     .delete()
                     .eq('id', project.id);
                 if (delErr) throw delErr;
+                await removePublicFiles("project-assets", [project.thumbnail]);
 
                 toast.success(deleteSubProjects ? "Cluster and inner projects deleted" : "Cluster deleted, projects ungrouped");
             } else if (isDeleted) {
-                // Permanent Delete
+                // Permanent delete: row first, then its storage files (rows cascade, files don't)
+                const imageUrls = await fetchProjectImageUrls(project.id);
                 const { error } = await supabase
                     .from('projects')
                     .delete()
                     .eq('id', project.id);
                 if (error) throw error;
+                await deleteProjectFiles(project.id, imageUrls);
                 toast.success("Project permanently deleted");
             } else {
                 // Soft Delete (Recycle Bin)
@@ -225,7 +202,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                 toast.success("Project moved to Recycle Bin");
             }
             setIsDeleteModalOpen(false);
-            if (onRefresh) onRefresh();
+            afterChange();
         } catch (error) {
             toast.error("An error occurred during deletion");
             console.error(error);
@@ -294,7 +271,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        className="text-[10px] uppercase font-bold px-3 border-white/20 hover:bg-green-500 hover:text-white hover:border-green-500 transition-all text-green-500 hover:scale-105"
+                                        className="text-[10px] uppercase font-bold px-3 border-foreground/20 hover:bg-green-500 hover:text-white hover:border-green-500 transition-all text-green-500 hover:scale-105"
                                         onClick={handleRestore}
                                     >
                                         RESTORE
@@ -302,7 +279,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        className="text-[10px] uppercase font-bold px-3 border-white/20 hover:bg-red-500 hover:text-white hover:border-red-500 transition-all"
+                                        className="text-[10px] uppercase font-bold px-3 border-foreground/20 hover:bg-red-500 hover:text-white hover:border-red-500 transition-all"
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             setIsDeleteModalOpen(true);
@@ -318,7 +295,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            className="text-[10px] uppercase font-bold px-3 border-white/20 hover:bg-white hover:text-black transition-all"
+                                            className="text-[10px] uppercase font-bold px-3 border-foreground/20 hover:bg-foreground hover:text-background transition-all"
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 setEditingCluster(project);
@@ -331,7 +308,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            className="text-[10px] uppercase font-bold px-3 border-white/20 hover:bg-white hover:text-black transition-all"
+                                            className="text-[10px] uppercase font-bold px-3 border-foreground/20 hover:bg-foreground hover:text-background transition-all"
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 setIsMoveModalOpen(true);
@@ -343,7 +320,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        className="text-[10px] uppercase font-bold px-3 border-white/20 hover:bg-red-500 hover:text-white hover:border-red-500 transition-all"
+                                        className="text-[10px] uppercase font-bold px-3 border-foreground/20 hover:bg-red-500 hover:text-white hover:border-red-500 transition-all"
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             setIsDeleteModalOpen(true);
@@ -360,7 +337,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
 
                     {/* Privacy Badge */}
                     <div className="absolute top-2 right-2">
-                        <div className="px-2 py-1 rounded-md bg-background/90 backdrop-blur text-[9px] font-bold uppercase tracking-widest text-muted-foreground border border-white/5 select-none shadow-sm group-hover:bg-white group-hover:text-black transition-all duration-300">
+                        <div className="px-2 py-1 rounded-md bg-background/90 backdrop-blur text-[9px] font-bold uppercase tracking-widest text-muted-foreground border border-foreground/5 select-none shadow-sm group-hover:bg-foreground group-hover:text-background transition-all duration-300">
                             {project.isPrivate ? "Private" : "Public"}
                         </div>
                     </div>
@@ -375,7 +352,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                         {project.status && project.type !== "cluster" && (
                             <div className="flex items-center gap-1.5 shrink-0">
                                 <span className="text-[10px] text-muted-foreground/60 uppercase tracking-tighter">
-                                    {getStatusLabel(project.status)}
+                                    {PROJECT_STATUS_LABELS[project.status]}
                                 </span>
                                 <div className="flex items-center">
                                     {project.status === "planning" && (
@@ -401,9 +378,9 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
             </motion.div>
 
             <AlertDialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
-                <AlertDialogContent className="bg-[#0a0a0a] border-white/10 text-white max-w-[500px] p-8 flex flex-col items-center text-center">
+                <AlertDialogContent className="bg-background border-foreground/10 text-foreground max-w-[500px] p-8 flex flex-col items-center text-center">
                     <AlertDialogHeader className="items-center w-full text-center sm:text-center">
-                        <AlertDialogTitle className="text-xl md:text-2xl font-semibold text-white mb-2">
+                        <AlertDialogTitle className="text-xl md:text-2xl font-semibold text-foreground mb-2">
                             {project.type === "cluster" 
                                 ? "Are you sure you want to delete this cluster?" 
                                 : isDeleted 
@@ -421,8 +398,8 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
 
                     {project.type === "cluster" && (
                          <div className="flex items-center space-x-2 mt-4 select-none cursor-pointer w-full justify-center mb-2" onClick={() => setDeleteSubProjects(!deleteSubProjects)}>
-                             <div className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${deleteSubProjects ? "bg-red-500 border-red-500" : "border-white/30 bg-white/5"}`}>
-                                  {deleteSubProjects && <Check className="h-2.5 w-2.5 text-white" />}
+                             <div className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${deleteSubProjects ? "bg-red-500 border-red-500" : "border-foreground/30 bg-foreground/5"}`}>
+                                  {deleteSubProjects && <Check className="h-2.5 w-2.5 text-foreground" />}
                              </div>
                              <Label className="text-xs uppercase tracking-wider text-muted-foreground/80 cursor-pointer">
                                   Delete the projects within the cluster as well
@@ -434,7 +411,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                         <Label htmlFor="confirmTitle" className="text-xs uppercase tracking-widest text-muted-foreground/80">
                             Type your project title to initiate deletion
                         </Label>
-                        <div className="relative flex items-center justify-center border border-white/10 rounded-xl bg-white/5 h-12 px-4 cursor-text group focus-within:border-white/30 transition-all mt-1">
+                        <div className="relative flex items-center justify-center border border-foreground/10 rounded-xl bg-foreground/5 h-12 px-4 cursor-text group focus-within:border-foreground/30 transition-all mt-1">
                             <input
                                 id="confirmTitle"
                                 type="text"
@@ -455,10 +432,10 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                                             key={index}
                                             className={`text-sm md:text-base font-bold transition-colors duration-150 ${
                                                 isCorrect 
-                                                    ? "text-white" 
+                                                    ? "text-foreground" 
                                                     : isTyped 
                                                         ? "text-red-500" 
-                                                        : "text-white/20"
+                                                        : "text-foreground/20"
                                             }`}
                                         >
                                             {char === " " ? "\u00A0" : char}
@@ -472,7 +449,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                     <div className="flex flex-col sm:flex-row gap-3 mt-8 w-full justify-center">
                         <AlertDialogCancel
                             onClick={() => setIsDeleteModalOpen(false)}
-                            className="bg-transparent border-white/20 text-white hover:bg-white/5 uppercase text-[10px] tracking-widest h-11 px-8 rounded-xl transition-all w-full sm:w-auto"
+                            className="bg-transparent border-foreground/20 text-foreground hover:bg-foreground/5 uppercase text-[10px] tracking-widest h-11 px-8 rounded-xl transition-all w-full sm:w-auto"
                         >
                             Cancel
                         </AlertDialogCancel>
@@ -491,9 +468,9 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                 setIsMoveModalOpen(open);
                 if (!open) setSelectedClusterId(null);
             }}>
-                <AlertDialogContent className="bg-[#0a0a0a] border-white/10 text-white max-w-[500px] p-8 flex flex-col items-center text-center">
+                <AlertDialogContent className="bg-background border-foreground/10 text-foreground max-w-[500px] p-8 flex flex-col items-center text-center">
                     <AlertDialogHeader className="items-center w-full text-center sm:text-center">
-                        <AlertDialogTitle className="text-xl md:text-2xl font-semibold text-white mb-2">
+                        <AlertDialogTitle className="text-xl md:text-2xl font-semibold text-foreground mb-2">
                              Move "{project.name}"
                         </AlertDialogTitle>
                         <AlertDialogDescription className="text-muted-foreground text-sm text-center">
@@ -512,13 +489,13 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                                  className={`w-full p-4 rounded-xl border transition-all flex items-center justify-between text-left group mb-2 ${
                                      selectedClusterId === "standalone" 
                                          ? "bg-[#13315e] border-[#13315e] text-white hover:bg-[#13315e]/90" 
-                                         : "border-[#13315e]/60 bg-[#13315e]/10 hover:bg-[#13315e]/30 text-white/80"
+                                         : "border-[#13315e]/60 bg-[#13315e]/10 hover:bg-[#13315e]/30 text-foreground/80"
                                  }`}
                              >
-                                 <span className={`text-sm font-medium ${selectedClusterId === "standalone" ? "text-white" : "text-white/80 group-hover:text-white"}`}>
+                                 <span className={`text-sm font-medium ${selectedClusterId === "standalone" ? "text-foreground" : "text-foreground/80 group-hover:text-foreground"}`}>
                                       Move back to project section
                                  </span>
-                                 <ArrowRight className={`h-4 w-4 ${selectedClusterId === "standalone" ? "text-white" : "text-white/60 group-hover:text-white"}`} />
+                                 <ArrowRight className={`h-4 w-4 ${selectedClusterId === "standalone" ? "text-foreground" : "text-foreground/60 group-hover:text-foreground"}`} />
                              </button>
                         )}
 
@@ -538,14 +515,14 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                                      }}
                                      className={`w-full p-4 rounded-xl border transition-all flex items-center justify-between text-left group ${
                                          isSelected 
-                                             ? "bg-white border-white text-black hover:bg-white" 
-                                             : "border-white/5 bg-white/5 hover:bg-white/10 hover:border-white/20 text-white"
+                                             ? "bg-foreground border-foreground text-background hover:bg-foreground" 
+                                             : "border-foreground/5 bg-foreground/5 hover:bg-foreground/10 hover:border-foreground/20 text-foreground"
                                      }`}
                                  >
-                                     <span className={`text-sm font-medium transition-colors ${isSelected ? "text-black" : "group-hover:text-primary"}`}>
+                                     <span className={`text-sm font-medium transition-colors ${isSelected ? "text-background" : "group-hover:text-primary"}`}>
                                          {c.title}
                                      </span>
-                                     <ArrowRight className={`h-4 w-4 transition-transform ${isSelected ? "text-black" : "text-muted-foreground group-hover:translate-x-1"}`} />
+                                     <ArrowRight className={`h-4 w-4 transition-transform ${isSelected ? "text-background" : "text-muted-foreground group-hover:translate-x-1"}`} />
                                  </button>
                              );
                         })}
@@ -554,14 +531,14 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                     <div className="flex gap-3 w-full mt-8">
                         <AlertDialogCancel 
                             onClick={() => setSelectedClusterId(null)}
-                            className="bg-transparent border-white/20 text-white hover:bg-white/5 uppercase text-[10px] tracking-widest h-11 px-8 rounded-xl transition-all flex-1"
+                            className="bg-transparent border-foreground/20 text-foreground hover:bg-foreground/5 uppercase text-[10px] tracking-widest h-11 px-8 rounded-xl transition-all flex-1"
                         >
                             Cancel
                         </AlertDialogCancel>
                         <button
                             disabled={!selectedClusterId}
                             onClick={() => selectedClusterId && handleMove(selectedClusterId)}
-                            className="bg-white text-black hover:bg-white/90 disabled:opacity-30 disabled:pointer-events-none rounded-xl uppercase font-bold text-[10px] h-11 px-10 tracking-widest transition-all active:scale-95 flex-1"
+                            className="bg-foreground text-background hover:bg-foreground/90 disabled:opacity-30 disabled:pointer-events-none rounded-xl uppercase font-bold text-[10px] h-11 px-10 tracking-widest transition-all active:scale-95 flex-1"
                         >
                             MOVE
                         </button>
@@ -571,9 +548,9 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
 
             {/* Restore Conflict Modal */}
             <AlertDialog open={isRestoreConflictModalOpen} onOpenChange={setIsRestoreConflictModalOpen}>
-                <AlertDialogContent className="bg-[#0a0a0a] border-white/10 text-white max-w-[600px] md:max-w-[700px] p-8 flex flex-col items-center text-center">
+                <AlertDialogContent className="bg-background border-foreground/10 text-foreground max-w-[600px] md:max-w-[700px] p-8 flex flex-col items-center text-center">
                     <AlertDialogHeader className="items-center w-full text-center sm:text-center">
-                        <AlertDialogTitle className="text-xl md:text-2xl font-semibold text-white mb-2">
+                        <AlertDialogTitle className="text-xl md:text-2xl font-semibold text-foreground mb-2">
                              A project with this name exists in your workshelf.
                         </AlertDialogTitle>
                         <AlertDialogDescription className="text-muted-foreground text-sm text-center">
@@ -589,7 +566,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                             id="conflictRenameValue"
                             value={conflictRenameValue}
                             onChange={(e) => setConflictRenameValue(e.target.value)}
-                            className="bg-white/5 border-white/10 text-white placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-white/20 h-11"
+                            className="bg-foreground/5 border-foreground/10 text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-foreground/20 h-11"
                             placeholder="Enter new project title"
                             autoComplete="off"
                         />
@@ -598,20 +575,20 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: { 
                     <div className="flex flex-col sm:flex-row gap-2 mt-8 w-full justify-center">
                         <AlertDialogCancel 
                             onClick={() => setIsRestoreConflictModalOpen(false)}
-                            className="bg-transparent border-white/20 text-white hover:bg-white/5 uppercase text-[10px] tracking-widest h-11 px-4 rounded-xl transition-all w-full sm:w-auto"
+                            className="bg-transparent border-foreground/20 text-foreground hover:bg-foreground/5 uppercase text-[10px] tracking-widest h-11 px-4 rounded-xl transition-all w-full sm:w-auto"
                         >
                             Cancel
                         </AlertDialogCancel>
                         <button
                             onClick={() => handleRestore(undefined, project.name, true)}
-                            className="bg-white/10 text-white hover:bg-white/20 rounded-xl uppercase font-bold text-[10px] h-11 px-4 tracking-widest transition-all active:scale-95 w-full sm:w-auto"
+                            className="bg-foreground/10 text-foreground hover:bg-foreground/20 rounded-xl uppercase font-bold text-[10px] h-11 px-4 tracking-widest transition-all active:scale-95 w-full sm:w-auto"
                         >
                             Restore with same name
                         </button>
                         <button
                             disabled={!conflictRenameValue.trim()}
                             onClick={() => handleRestore(undefined, conflictRenameValue, false)}
-                            className="bg-white text-black hover:bg-white/90 disabled:opacity-30 disabled:pointer-events-none rounded-xl uppercase font-bold text-[10px] h-11 px-4 tracking-widest transition-all active:scale-95 w-full sm:w-auto"
+                            className="bg-foreground text-background hover:bg-foreground/90 disabled:opacity-30 disabled:pointer-events-none rounded-xl uppercase font-bold text-[10px] h-11 px-4 tracking-widest transition-all active:scale-95 w-full sm:w-auto"
                         >
                             Rename before restoring
                         </button>

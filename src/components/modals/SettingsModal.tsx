@@ -1,7 +1,7 @@
 import { Moon, Sun, Monitor, User, Bell, Shield, CreditCard } from "lucide-react";
+import { useTheme } from "next-themes";
 import { useApp } from "@/contexts/AppContext";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -12,7 +12,8 @@ import {
 } from "@/components/ui/dialog";
 
 export function SettingsModal() {
-  const { isSettingsModalOpen, setIsSettingsModalOpen, theme, setTheme } = useApp();
+  const { isSettingsModalOpen, setIsSettingsModalOpen } = useApp();
+  const { resolvedTheme: theme, setTheme } = useTheme();
 
   return (
     <Dialog open={isSettingsModalOpen} onOpenChange={setIsSettingsModalOpen}>
@@ -62,6 +63,7 @@ export function SettingsModal() {
             <div className="flex items-center gap-2">
               <User className="h-5 w-5" />
               <h3 className="font-semibold">Account</h3>
+              <span className="text-xs text-muted-foreground">(coming soon)</span>
             </div>
             
             <div className="space-y-3">
@@ -70,7 +72,7 @@ export function SettingsModal() {
                   <p className="font-medium">Profile visibility</p>
                   <p className="text-sm text-muted-foreground">Make your profile public</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch defaultChecked disabled />
               </div>
 
               <div className="flex items-center justify-between">
@@ -78,7 +80,7 @@ export function SettingsModal() {
                   <p className="font-medium">Show saved elements</p>
                   <p className="text-sm text-muted-foreground">Display liked items on profile</p>
                 </div>
-                <Switch />
+                <Switch disabled />
               </div>
             </div>
           </div>
@@ -90,6 +92,7 @@ export function SettingsModal() {
             <div className="flex items-center gap-2">
               <Bell className="h-5 w-5" />
               <h3 className="font-semibold">Notifications</h3>
+              <span className="text-xs text-muted-foreground">(coming soon)</span>
             </div>
             
             <div className="space-y-3">
@@ -98,7 +101,7 @@ export function SettingsModal() {
                   <p className="font-medium">Email notifications</p>
                   <p className="text-sm text-muted-foreground">Receive weekly digest</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch defaultChecked disabled />
               </div>
 
               <div className="flex items-center justify-between">
@@ -106,7 +109,7 @@ export function SettingsModal() {
                   <p className="font-medium">Push notifications</p>
                   <p className="text-sm text-muted-foreground">Get notified about new content</p>
                 </div>
-                <Switch />
+                <Switch disabled />
               </div>
             </div>
           </div>
@@ -118,6 +121,7 @@ export function SettingsModal() {
             <div className="flex items-center gap-2">
               <Shield className="h-5 w-5" />
               <h3 className="font-semibold">Privacy</h3>
+              <span className="text-xs text-muted-foreground">(coming soon)</span>
             </div>
             
             <div className="space-y-3">
@@ -126,7 +130,7 @@ export function SettingsModal() {
                   <p className="font-medium">Analytics cookies</p>
                   <p className="text-sm text-muted-foreground">Help us improve the experience</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch defaultChecked disabled />
               </div>
             </div>
           </div>
@@ -138,6 +142,7 @@ export function SettingsModal() {
             <div className="flex items-center gap-2">
               <CreditCard className="h-5 w-5" />
               <h3 className="font-semibold">Subscription</h3>
+              <span className="text-xs text-muted-foreground">(coming soon)</span>
             </div>
             
             <div className="p-4 rounded-lg bg-secondary border border-border">
@@ -145,7 +150,7 @@ export function SettingsModal() {
               <p className="text-sm text-muted-foreground mt-1">
                 Upgrade to Pro for unlimited clusters and features
               </p>
-              <Button className="mt-3" size="sm">
+              <Button className="mt-3" size="sm" disabled>
                 Upgrade to Pro
               </Button>
             </div>

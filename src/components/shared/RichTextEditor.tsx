@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Bold, Italic, Underline, List, ListOrdered, Type } from "lucide-react";
+import { Bold, Italic, Underline, List, ListOrdered } from "lucide-react";
 
 interface RichTextEditorProps {
     value: string;
@@ -130,7 +130,7 @@ export function RichTextEditor({ value, onChange, placeholder, seamless }: RichT
         setIsEmpty(!html || html === "<br>" || html === "<div><br></div>");
     };
 
-    const execCommand = (e: React.MouseEvent | React.ChangeEvent<any>, command: string, cmdValue?: string) => {
+    const execCommand = (e: React.MouseEvent | React.ChangeEvent<HTMLSelectElement>, command: string, cmdValue?: string) => {
         if (e.type === 'change') {
             restoreSelection();
         } else if ('preventDefault' in e) {
@@ -222,7 +222,7 @@ export function RichTextEditor({ value, onChange, placeholder, seamless }: RichT
     };
 
     return (
-        <div className={seamless ? "flex flex-col h-full overflow-hidden" : "flex flex-col h-full border border-border rounded-md bg-[#0a0a0a] overflow-hidden"}>
+        <div className={seamless ? "flex flex-col h-full overflow-hidden" : "flex flex-col h-full border border-border rounded-md bg-background overflow-hidden"}>
             <div className="flex items-center gap-1 p-2 border-b border-border bg-secondary/40 flex-wrap">
                 <Button
                     variant="ghost"
@@ -286,14 +286,14 @@ export function RichTextEditor({ value, onChange, placeholder, seamless }: RichT
                     <button
                         onMouseDown={handleMouseDown}
                         onClick={(e) => execCommand(e, "foreColor", "#ffffff")}
-                        className="h-4 w-4 rounded-full bg-white border border-white/20 hover:scale-110 transition-transform"
-                        title="White Text"
+                        className="h-4 w-4 rounded-full bg-foreground border border-foreground/20 hover:scale-110 transition-transform"
+                        title="Emphasis text"
                     />
                     <button
                         onMouseDown={handleMouseDown}
                         onClick={(e) => execCommand(e, "foreColor", "#999999")}
-                        className="h-4 w-4 rounded-full bg-[#999999] border border-white/20 hover:scale-110 transition-transform"
-                        title="Grey Text"
+                        className="h-4 w-4 rounded-full bg-muted-foreground border border-foreground/20 hover:scale-110 transition-transform"
+                        title="Muted text"
                     />
                 </div>
 
@@ -305,10 +305,10 @@ export function RichTextEditor({ value, onChange, placeholder, seamless }: RichT
                     onMouseDown={handleMouseDown}
                     value={activeType}
                 >
-                    <option value="3" className="bg-[#0a0a0a]">Normal</option>
-                    <option value="7" className="bg-[#0a0a0a]">Heading 1</option>
-                    <option value="6" className="bg-[#0a0a0a]">Heading 2</option>
-                    <option value="5" className="bg-[#0a0a0a]">Heading 3</option>
+                    <option value="3" className="bg-background">Normal</option>
+                    <option value="7" className="bg-background">Heading 1</option>
+                    <option value="6" className="bg-background">Heading 2</option>
+                    <option value="5" className="bg-background">Heading 3</option>
                 </select>
             </div>
 
@@ -325,12 +325,13 @@ export function RichTextEditor({ value, onChange, placeholder, seamless }: RichT
                     onKeyUp={saveSelection}
                     onFocus={saveSelection}
 
-                    className={`focus:outline-none prose prose-invert max-w-none text-[#999999] selection:bg-primary/20 
-                    [&_b]:text-white [&_strong]:text-white 
-                    [&_font[size='7']]:text-5xl [&_font[size='7']]:font-bold [&_font[size='7']]:text-white
-                    [&_font[size='6']]:text-4xl [&_font[size='6']]:font-bold [&_font[size='6']]:text-white
-                    [&_font[size='5']]:text-2xl [&_font[size='5']]:font-bold [&_font[size='5']]:text-white
-                    [&_font[size='4']]:text-xl [&_font[size='4']]:font-bold [&_font[size='4']]:text-white
+                    className={`focus:outline-none prose dark:prose-invert max-w-none text-muted-foreground selection:bg-primary/20 
+                    [&_b]:text-foreground [&_strong]:text-foreground
+                    [&_font[color="#ffffff"]]:text-foreground [&_font[color="#999999"]]:text-muted-foreground 
+                    [&_font[size='7']]:text-5xl [&_font[size='7']]:font-bold [&_font[size='7']]:text-foreground
+                    [&_font[size='6']]:text-4xl [&_font[size='6']]:font-bold [&_font[size='6']]:text-foreground
+                    [&_font[size='5']]:text-2xl [&_font[size='5']]:font-bold [&_font[size='5']]:text-foreground
+                    [&_font[size='4']]:text-xl [&_font[size='4']]:font-bold [&_font[size='4']]:text-foreground
                     [&_font[size='3']]:text-base
                     [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-4
                     [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-4

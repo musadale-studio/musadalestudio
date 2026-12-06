@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { EmptyGridPlaceholder } from "@/components/shared/ContentGrid";
+import { EmptyGridPlaceholder } from "@/components/shared/EmptyGridPlaceholder";
 import { useApp } from "@/contexts/AppContext";
 import { supabase } from "@/integrations/supabase/client";
-import { ProjectCard, type ProjectItem } from "@/components/project/ProjectCard";
+import { ProjectCard } from "@/components/project/ProjectCard";
+import { PROJECT_CARD_COLUMNS, toProjectItem, type ProjectItem } from "@/lib/projects";
 
 export default function Calls() {
   const [activeTab, setActiveTab] = useState<"my-calls" | "join-calls">("my-calls");
@@ -22,25 +23,15 @@ export default function Calls() {
     try {
       const { data, error } = await supabase
         .from('projects')
-        .select('*')
+        .select(PROJECT_CARD_COLUMNS)
         .eq('user_id', user?.id)
         .eq('status', 'out_for_call')
+        .is('deleted_at', null)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
 
-      if (data) {
-        const mapped: ProjectItem[] = data.map(p => ({
-          id: p.id,
-          name: p.title,
-          count: 0,
-          isPrivate: true,
-          type: "project" as const,
-          status: p.status as any,
-          thumbnail: p.thumbnail
-        }));
-        setProjects(mapped);
-      }
+      setProjects((data ?? []).map((p) => toProjectItem(p)));
     } catch (err) {
       console.error('Error fetching calls:', err);
     } finally {
@@ -66,8 +57,8 @@ export default function Calls() {
             <button
               onClick={() => setActiveTab("my-calls")}
               className={`relative h-full px-4 md:px-5 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === "my-calls"
-                ? "bg-white text-black shadow-sm rounded-md"
-                : "text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-md"
+                ? "bg-foreground text-background shadow-sm rounded-md"
+                : "text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-md"
                 }`}
             >
               MY CALLS
@@ -75,8 +66,8 @@ export default function Calls() {
             <button
               onClick={() => setActiveTab("join-calls")}
               className={`relative h-full px-4 md:px-5 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === "join-calls"
-                ? "bg-white text-black shadow-sm rounded-lg"
-                : "text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-lg"
+                ? "bg-foreground text-background shadow-sm rounded-lg"
+                : "text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-lg"
                 }`}
             >
               JOIN OTHER CALLS
@@ -115,7 +106,7 @@ export default function Calls() {
                     setIsLoginModalOpen(true);
                   }
                 }}
-                className="bg-white text-black hover:bg-white/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200"
+                className="bg-foreground text-background hover:bg-foreground/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200"
               >
                 Create New Call
               </button>
@@ -137,7 +128,7 @@ export default function Calls() {
             </div>
             <EmptyGridPlaceholder count={6} />
             <div className="grid grid-cols-2 md:grid-cols-3 gap-6 mt-6">
-              <button className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-white text-black hover:bg-white/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200">
+              <button className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-foreground text-background hover:bg-foreground/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200">
                 Refresh
               </button>
             </div>
@@ -176,7 +167,7 @@ export default function Calls() {
                     setIsLoginModalOpen(true);
                   }
                 }}
-                className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-white text-black hover:bg-white/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200"
+                className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-foreground text-background hover:bg-foreground/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200"
               >
                 See all
               </button>
@@ -198,7 +189,7 @@ export default function Calls() {
                     setIsLoginModalOpen(true);
                   }
                 }}
-                className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-white text-black hover:bg-white/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200"
+                className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-foreground text-background hover:bg-foreground/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200"
               >
                 See all
               </button>

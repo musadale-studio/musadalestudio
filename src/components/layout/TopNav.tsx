@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { motion, useScroll, useMotionValueEvent } from "framer-motion";
-import { User, LogOut, Settings, Inbox, Menu } from "lucide-react";
+import { User, LogOut, Settings, Inbox } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "@/contexts/AppContext";
 import { useProfile } from "@/contexts/ProfileContext";
@@ -12,15 +12,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Sheet,
-  SheetContent,
-  SheetTrigger,
-} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { supabase } from "@/integrations/supabase/client";
+import { signOut } from "@/lib/auth";
 import { toast } from "sonner";
 import { ThemeToggle } from "./ThemeToggle";
+import { useRequireAuthNavigate } from "@/hooks/useRequireAuthNavigate";
 
 interface TopNavProps {
   className?: string;
@@ -32,6 +28,7 @@ export function TopNav({ className }: TopNavProps) {
   const { setIsLoginModalOpen, setIsSettingsModalOpen, user } = useApp();
   const { profile } = useProfile();
   const navigate = useNavigate();
+  const navigateWithAuth = useRequireAuthNavigate();
 
   useMotionValueEvent(scrollY, "change", (latest) => {
     setIsScrolled(latest > 50);
@@ -75,25 +72,13 @@ export function TopNav({ className }: TopNavProps) {
               ABOUT
             </button>
             <button
-              onClick={() => {
-                if (user) {
-                  navigate("/gallery");
-                } else {
-                  setIsLoginModalOpen(true);
-                }
-              }}
+              onClick={() => navigateWithAuth("/gallery")}
               className="hover:text-primary transition-colors whitespace-nowrap"
             >
               DISCOVER
             </button>
             <button
-              onClick={() => {
-                if (user) {
-                  navigate("/calls");
-                } else {
-                  setIsLoginModalOpen(true);
-                }
-              }}
+              onClick={() => navigateWithAuth("/calls")}
               className="hover:text-primary transition-colors whitespace-nowrap"
             >
               CALL FOR MUSES
@@ -107,7 +92,7 @@ export function TopNav({ className }: TopNavProps) {
                   MY WORKSHELF
                 </button>
                 <Button
-                  onClick={() => navigate("/newproject")}
+                  onClick={() => navigate("/project/new")}
                   className="bg-foreground text-background hover:bg-foreground/90 rounded-lg uppercase font-medium text-[0.75rem] lg:text-[0.875rem] h-[2rem] lg:h-[2.25rem] px-[0.75rem] lg:px-[1rem] tracking-widest"
                 >
                   START A PROJECT
@@ -164,7 +149,7 @@ export function TopNav({ className }: TopNavProps) {
                 <DropdownMenuSeparator className="bg-border" />
                 <DropdownMenuItem
                   onClick={async () => {
-                    await supabase.auth.signOut();
+                    if (await signOut()) return; // page is reloading
                     navigate("/");
                     toast.success("Signed out successfully");
                   }}

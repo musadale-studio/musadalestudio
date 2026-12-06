@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useApp } from "@/contexts/AppContext";
 
 export default function About() {
@@ -19,24 +19,6 @@ export default function About() {
             transition: {
                 staggerChildren: 0.1
             }
-        }
-    };
-
-    const slideInLeft = {
-        hidden: { opacity: 0, x: -80 },
-        visible: {
-            opacity: 1,
-            x: 0,
-            transition: { duration: 0.9, ease: "easeOut" }
-        }
-    };
-
-    const slideInRight = {
-        hidden: { opacity: 0, x: 80 },
-        visible: {
-            opacity: 1,
-            x: 0,
-            transition: { duration: 0.9, ease: "easeOut" }
         }
     };
 

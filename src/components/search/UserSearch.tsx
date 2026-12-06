@@ -1,69 +1,20 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, User } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
-import { supabase } from "@/integrations/supabase/client";
+import { useDebouncedMuseSearch } from "@/hooks/useMuseSearch";
+import { useClickOutside } from "@/hooks/useClickOutside";
 import { motion, AnimatePresence } from "framer-motion";
-
-interface SearchResult {
-    id: string;
-    muse_name: string;
-    photo_url: string | null;
-}
 
 export function UserSearch() {
     const [query, setQuery] = useState("");
-    const [results, setResults] = useState<SearchResult[]>([]);
     const [isOpen, setIsOpen] = useState(false);
-    const [loading, setLoading] = useState(false);
     const searchRef = useRef<HTMLDivElement>(null);
     const navigate = useNavigate();
     const { user, setIsLoginModalOpen } = useApp();
+    const { results, loading } = useDebouncedMuseSearch(query);
 
-    // Debounced search
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            if (query.trim().length > 0) {
-                performSearch(query);
-            } else {
-                setResults([]);
-                setIsOpen(false);
-            }
-        }, 300);
-
-        return () => clearTimeout(timer);
-    }, [query]);
-
-    // Close dropdown when clicking outside
-    useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
-            if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
-                setIsOpen(false);
-            }
-        }
-
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-
-    const performSearch = async (searchQuery: string) => {
-        setLoading(true);
-        try {
-            const { data, error } = await (supabase as any).rpc("search_users_by_muse_name", {
-                search_query: searchQuery,
-            });
-
-            if (error) throw error;
-
-            setResults(data || []);
-            setIsOpen(true);
-        } catch (error) {
-            console.error("Search error:", error);
-            setResults([]);
-        } finally {
-            setLoading(false);
-        }
-    };
+    useClickOutside(searchRef, useCallback(() => setIsOpen(false), []));
 
     const handleResultClick = (userId: string) => {
         if (!user) {
@@ -73,7 +24,6 @@ export function UserSearch() {
         }
         navigate(`/profile/${userId}`);
         setQuery("");
-        setResults([]);
         setIsOpen(false);
     };
 
@@ -86,7 +36,10 @@ export function UserSearch() {
                     type="text"
                     placeholder="Search for muses..."
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                    onChange={(e) => {
+                        setQuery(e.target.value);
+                        setIsOpen(e.target.value.trim().length > 0);
+                    }}
                     onFocus={() => query.trim().length > 0 && setIsOpen(true)}
                     className="w-full h-12 pl-12 pr-4 bg-secondary/50 border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                 />
@@ -132,7 +85,7 @@ export function UserSearch() {
                                                 />
                                             ) : (
                                                 <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-purple-500 to-pink-500">
-                                                    <User className="h-5 w-5 text-white" />
+                                                    <User className="h-5 w-5 text-foreground" />
                                                 </div>
                                             )}
                                         </div>

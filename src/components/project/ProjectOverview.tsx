@@ -1,23 +1,22 @@
 import { useState, useRef } from "react";
 import { motion } from "framer-motion";
 import { RichTextEditor } from "@/components/shared/RichTextEditor";
-import { ArrowRight, Image, X, ChevronDown } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Image, X, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
-import { ProjectBannerCropModal } from "./ProjectBannerCropModal";
-import { ProjectThumbnailCropModal } from "./ProjectThumbnailCropModal";
+import { ImageCropModal } from "./ImageCropModal";
+import { useApp } from "@/contexts/AppContext";
+import { MEDIUM_OPTIONS, type ProjectStatus } from "@/lib/projects";
+import { readFileAsDataUrl, uploadToBucket } from "@/lib/storage";
 
 interface ProjectOverviewProps {
-    onTabChange?: (tab: "OVERVIEW" | "BRAINSTORM" | "CREW" | "ASSETS") => void;
-    onSave?: () => void;
     title: string;
     onTitleChange: (title: string) => void;
     brief: string;
     onBriefChange: (brief: string) => void;
     description: string;
     onDescriptionChange: (description: string) => void;
-    status: "planning" | "ongoing" | "out_for_call" | "completed";
-    onStatusChange: (status: "planning" | "ongoing" | "out_for_call" | "completed") => void;
+    status: ProjectStatus;
+    onStatusChange: (status: ProjectStatus) => void;
     thumbnail: string;
     onThumbnailChange: (thumbnail: string) => void;
     banner: string;
@@ -28,25 +27,7 @@ interface ProjectOverviewProps {
     onSecondaryMediumChange: (mediums: string[]) => void;
 }
 
-const MEDIUM_OPTIONS = [
-    { value: "digital_art", label: "Digital Art" },
-    { value: "3d_design", label: "3D Design" },
-    { value: "animation", label: "Animation" },
-    { value: "film_video", label: "Film & Video" },
-    { value: "photography", label: "Photography" },
-    { value: "graphic_design", label: "Graphic Design" },
-    { value: "illustration", label: "Illustration" },
-    { value: "music_sound", label: "Music & Sound" },
-    { value: "architecture", label: "Architecture" },
-    { value: "fashion", label: "Fashion" },
-    { value: "game_design", label: "Game Design" },
-    { value: "vr_ar", label: "VR/AR" },
-    { value: "traditional_art", label: "Traditional Art" },
-    { value: "writing", label: "Writing / Narrative" },
-];
-
 export function ProjectOverview({
-    onTabChange, onSave,
     title, onTitleChange,
     brief, onBriefChange,
     description, onDescriptionChange,
@@ -56,7 +37,7 @@ export function ProjectOverview({
     primaryMedium, onPrimaryMediumChange,
     secondaryMedium, onSecondaryMediumChange
 }: ProjectOverviewProps) {
-    // Statues lifted to parent
+    const { user } = useApp();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const bannerInputRef = useRef<HTMLInputElement>(null);
     const bannerContainerRef = useRef<HTMLDivElement>(null);
@@ -67,19 +48,28 @@ export function ProjectOverview({
 
     const [thumbCropModalOpen, setThumbCropModalOpen] = useState(false);
     const [thumbImageToCrop, setThumbImageToCrop] = useState("");
-    const [thumbAspect, setThumbAspect] = useState(1.5);
+    const thumbAspect = 1.5; // project cards are 3:2
+
+    /** Uploads a cropped image to storage and returns its public URL (throws on failure). */
+    const uploadCroppedImage = async (blob: Blob, kind: "banners" | "thumbnails") => {
+        if (!user) throw new Error("Not authenticated");
+        try {
+            const { publicUrl } = await uploadToBucket("project-assets", `${kind}/${user.id}`, blob);
+            return publicUrl;
+        } catch (error) {
+            toast.error("Image upload failed", { description: (error as Error).message });
+            throw error;
+        }
+    };
 
     const handleThumbnailUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-            const src = ev.target?.result as string;
+        readFileAsDataUrl(file).then((src) => {
             setThumbImageToCrop(src);
             setThumbCropModalOpen(true);
-        };
-        reader.readAsDataURL(file);
+        });
 
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
@@ -96,19 +86,12 @@ export function ProjectOverview({
             }
         }
 
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-            const src = ev.target?.result as string;
+        readFileAsDataUrl(file).then((src) => {
             setBannerImageToCrop(src);
             setCropModalOpen(true);
-        };
-        reader.readAsDataURL(file);
+        });
 
         if (bannerInputRef.current) bannerInputRef.current.value = '';
-    };
-
-    const handleSave = () => {
-        onSave?.();
     };
 
     // Calculate current word count strictly (ignoring punctuation and spaces)
@@ -138,7 +121,7 @@ export function ProjectOverview({
                         Project Banner
                     </h3>
 
-                    <div ref={bannerContainerRef} className="flex flex-col gap-3 rounded-none border-2 border-border/60 bg-[#0a0a0a] w-full max-w-[920px] mx-auto h-32 md:h-40 lg:h-48 relative overflow-hidden group">
+                    <div ref={bannerContainerRef} className="flex flex-col gap-3 rounded-none border-2 border-border/60 bg-background w-full max-w-[920px] mx-auto h-32 md:h-40 lg:h-48 relative overflow-hidden group">
                         <input
                             ref={bannerInputRef}
                             type="file"
@@ -225,14 +208,14 @@ export function ProjectOverview({
                             <select
                                 value={primaryMedium}
                                 onChange={(e) => onPrimaryMediumChange(e.target.value)}
-                                className="w-full bg-[#0a0a0a] border-2 border-border/60 rounded-2xl p-4 text-sm focus:outline-none focus:border-white/20 transition-all appearance-none cursor-pointer text-muted-foreground hover:text-white"
+                                className="w-full bg-background border-2 border-border/60 rounded-2xl p-4 text-sm focus:outline-none focus:border-foreground/20 transition-all appearance-none cursor-pointer text-muted-foreground hover:text-foreground"
                             >
-                                <option value="" disabled className="bg-[#0a0a0a]">Select Primary Medium</option>
+                                <option value="" disabled className="bg-background">Select Primary Medium</option>
                                 {MEDIUM_OPTIONS.map(opt => (
-                                    <option key={opt.value} value={opt.value} className="bg-[#0a0a0a]">{opt.label}</option>
+                                    <option key={opt.value} value={opt.value} className="bg-background">{opt.label}</option>
                                 ))}
                             </select>
-                            <div className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground/30 group-hover:text-white transition-colors">
+                            <div className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground/30 group-hover:text-foreground transition-colors">
                                 <ChevronDown className="h-4 w-4" />
                             </div>
                         </div>
@@ -250,21 +233,21 @@ export function ProjectOverview({
                                             onSecondaryMediumChange([...secondaryMedium, val]);
                                         }
                                     }}
-                                    className="w-full bg-[#0a0a0a] border-2 border-border/60 rounded-2xl p-4 text-sm focus:outline-none focus:border-white/20 transition-all appearance-none cursor-pointer text-muted-foreground hover:text-white"
+                                    className="w-full bg-background border-2 border-border/60 rounded-2xl p-4 text-sm focus:outline-none focus:border-foreground/20 transition-all appearance-none cursor-pointer text-muted-foreground hover:text-foreground"
                                 >
-                                    <option value="" disabled className="bg-[#0a0a0a]">Add Secondary Medium...</option>
+                                    <option value="" disabled className="bg-background">Add Secondary Medium...</option>
                                     {MEDIUM_OPTIONS.map(opt => (
                                         <option 
                                             key={opt.value} 
                                             value={opt.value} 
-                                            className="bg-[#0a0a0a]"
+                                            className="bg-background"
                                             disabled={secondaryMedium.includes(opt.value)}
                                         >
                                             {opt.label}
                                         </option>
                                     ))}
                                 </select>
-                                <div className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground/30 group-hover:text-white transition-colors">
+                                <div className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground/30 group-hover:text-foreground transition-colors">
                                     <ChevronDown className="h-4 w-4" />
                                 </div>
                             </div>
@@ -276,7 +259,7 @@ export function ProjectOverview({
                                         return (
                                             <div 
                                                 key={val}
-                                                className="flex items-center justify-center gap-2 px-3 py-1.5 bg-white/5 border border-white/10 rounded-full text-[10px] font-medium uppercase tracking-wider text-muted-foreground group/badge hover:border-white/20 transition-all leading-none"
+                                                className="flex items-center justify-center gap-2 px-3 py-1.5 bg-foreground/5 border border-foreground/10 rounded-full text-[10px] font-medium uppercase tracking-wider text-muted-foreground group/badge hover:border-foreground/20 transition-all leading-none"
                                             >
                                                 {label}
                                                 <button
@@ -303,28 +286,28 @@ export function ProjectOverview({
                     <div className="space-y-3">
                         <button
                             onClick={() => onStatusChange("planning")}
-                            className={`flex items-center gap-3 w-full p-3 rounded-lg border transition-all ${status === "planning" ? "bg-white/5 border-white/20" : "border-transparent opacity-50 hover:opacity-100"}`}
+                            className={`flex items-center gap-3 w-full p-3 rounded-lg border transition-all ${status === "planning" ? "bg-foreground/5 border-foreground/20" : "border-transparent opacity-50 hover:opacity-100"}`}
                         >
                             <div className="w-3 h-3 rounded-full border-2 border-yellow-400 bg-transparent shadow-[0_0_8px_rgba(250,204,21,0.5)]" />
                             <span className="text-sm font-medium">Planning</span>
                         </button>
                         <button
                             onClick={() => onStatusChange("ongoing")}
-                            className={`flex items-center gap-3 w-full p-3 rounded-lg border transition-all ${status === "ongoing" ? "bg-white/5 border-white/20" : "border-transparent opacity-50 hover:opacity-100"}`}
+                            className={`flex items-center gap-3 w-full p-3 rounded-lg border transition-all ${status === "ongoing" ? "bg-foreground/5 border-foreground/20" : "border-transparent opacity-50 hover:opacity-100"}`}
                         >
                             <div className="w-3 h-3 rounded-full bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.5)]" />
                             <span className="text-sm font-medium">On-going</span>
                         </button>
                         <button
                             onClick={() => onStatusChange("out_for_call")}
-                            className={`flex items-center gap-3 w-full p-3 rounded-lg border transition-all ${status === "out_for_call" ? "bg-white/5 border-white/20" : "border-transparent opacity-50 hover:opacity-100"}`}
+                            className={`flex items-center gap-3 w-full p-3 rounded-lg border transition-all ${status === "out_for_call" ? "bg-foreground/5 border-foreground/20" : "border-transparent opacity-50 hover:opacity-100"}`}
                         >
                             <div className="w-3 h-3 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.5)]" />
                             <span className="text-sm font-medium">Out for call</span>
                         </button>
                         <button
                             onClick={() => onStatusChange("completed")}
-                            className={`flex items-center gap-3 w-full p-3 rounded-lg border transition-all ${status === "completed" ? "bg-white/5 border-white/20" : "border-transparent opacity-50 hover:opacity-100"}`}
+                            className={`flex items-center gap-3 w-full p-3 rounded-lg border transition-all ${status === "completed" ? "bg-foreground/5 border-foreground/20" : "border-transparent opacity-50 hover:opacity-100"}`}
                         >
                             <div className="w-3 h-3 rounded-full bg-green-400 shadow-[0_0_8px_rgba(74,222,128,0.5)]" />
                             <span className="text-sm font-medium">Completed</span>
@@ -338,7 +321,7 @@ export function ProjectOverview({
                         Project Thumbnail
                     </h3>
 
-                    <div className="flex flex-col gap-3 rounded-2xl border-2 border-border/60 bg-[#0a0a0a] p-5 h-[250px] relative overflow-hidden group">
+                    <div className="flex flex-col gap-3 rounded-2xl border-2 border-border/60 bg-background p-5 h-[250px] relative overflow-hidden group">
                         <input
                             ref={fileInputRef}
                             type="file"
@@ -383,7 +366,8 @@ export function ProjectOverview({
             </div>
 
             {cropModalOpen && (
-                <ProjectBannerCropModal
+                <ImageCropModal
+                    title="Fit Banner Image to Screen Size"
                     isOpen={cropModalOpen}
                     onClose={() => {
                         setCropModalOpen(false);
@@ -391,14 +375,13 @@ export function ProjectOverview({
                     }}
                     imageSrc={bannerImageToCrop}
                     aspectRatio={bannerAspect}
-                    onCropComplete={(croppedData) => {
-                        onBannerChange(croppedData);
-                    }}
+                    onCropComplete={async (blob) => onBannerChange(await uploadCroppedImage(blob, "banners"))}
                 />
             )}
 
             {thumbCropModalOpen && (
-                <ProjectThumbnailCropModal
+                <ImageCropModal
+                    title="Fit Thumbnail to Project Card"
                     isOpen={thumbCropModalOpen}
                     onClose={() => {
                         setThumbCropModalOpen(false);
@@ -406,9 +389,7 @@ export function ProjectOverview({
                     }}
                     imageSrc={thumbImageToCrop}
                     aspectRatio={thumbAspect}
-                    onCropComplete={(croppedData) => {
-                        onThumbnailChange(croppedData);
-                    }}
+                    onCropComplete={async (blob) => onThumbnailChange(await uploadCroppedImage(blob, "thumbnails"))}
                 />
             )}
         </motion.div>

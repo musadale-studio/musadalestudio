@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import { Search as SearchIcon, User, ArrowRight, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { motion, AnimatePresence } from "framer-motion";
@@ -17,12 +16,11 @@ export default function Inbox() {
     const [results, setResults] = useState<Message[]>([]);
     const [dropdownResults, setDropdownResults] = useState<Message[]>([]);
     const [loading, setLoading] = useState(false);
-    const [dropdownLoading, setDropdownLoading] = useState(false);
+    const [dropdownLoading] = useState(false);
     const [hasSearched, setHasSearched] = useState(false);
     const [showDropdown, setShowDropdown] = useState(false);
 
     const searchContainerRef = useRef<HTMLDivElement>(null);
-    const navigate = useNavigate();
     const { user, setIsLoginModalOpen } = useApp();
 
     useEffect(() => {
@@ -92,8 +90,8 @@ export default function Inbox() {
                                     setHasSearched(false);
                                 }}
                                 className={`relative h-full px-4 md:px-5 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === "messages"
-                                    ? "bg-white text-black shadow-sm rounded-md"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-md"
+                                    ? "bg-foreground text-background shadow-sm rounded-md"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-md"
                                     }`}
                             >
                                 MESSAGES
@@ -106,8 +104,8 @@ export default function Inbox() {
                                     setHasSearched(false);
                                 }}
                                 className={`relative h-full px-4 md:px-5 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === "notifications"
-                                    ? "bg-white text-black shadow-sm rounded-md"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-md"
+                                    ? "bg-foreground text-background shadow-sm rounded-md"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-md"
                                     }`}
                             >
                                 NOTIFICATIONS
@@ -168,7 +166,7 @@ export default function Inbox() {
                                                         <img src={result.photo_url} alt={result.sender_name} className="w-full h-full object-cover" />
                                                     ) : (
                                                         <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-purple-500 to-pink-500">
-                                                            <User className="h-4 w-4 text-white" />
+                                                            <User className="h-4 w-4 text-foreground" />
                                                         </div>
                                                     )}
                                                 </div>

@@ -4,9 +4,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Image, Video, Link, Upload, Loader2, X, Plus, FileUp } from "lucide-react";
+import { Image, Link, Upload, Loader2, Plus, FileUp } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { uploadToBucket } from "@/lib/storage";
 
 interface AssetUploadModalProps {
     isOpen: boolean;
@@ -67,39 +68,15 @@ export function AssetUploadModal({ isOpen, onClose, projectId, onUploadComplete 
         try {
             for (const file of Array.from(files)) {
                 // 1. Upload to storage
-                const fileExt = file.name.split('.').pop();
-                const fileName = `${Math.random().toString(36).substring(2)}.${fileExt}`;
-                const filePath = `${projectId}/${fileName}`;
+                const { publicUrl } = await uploadToBucket("project-assets", projectId, file);
 
-                const { error: uploadError } = await supabase.storage
-                    .from('project-assets')
-                    .upload(filePath, file);
-
-                if (uploadError) throw uploadError;
-
-                // 2. Get Public URL
-                const { data: { publicUrl } } = supabase.storage
-                    .from('project-assets')
-                    .getPublicUrl(filePath);
-
-                // 3. Handle Video Thumbnail
-                let thumbnailUrl = null;
+                // 2. Handle Video Thumbnail
+                let thumbnailUrl: string | null = null;
                 if (file.type.startsWith('video/')) {
                     try {
                         const thumbnailBlob = await generateVideoThumbnail(file);
-                        const thumbFileName = `thumb_${fileName.replace(/\.[^/.]+$/, "")}.jpg`;
-                        const thumbPath = `${projectId}/${thumbFileName}`;
-
-                        const { error: thumbUploadError } = await supabase.storage
-                            .from('project-assets')
-                            .upload(thumbPath, thumbnailBlob);
-
-                        if (!thumbUploadError) {
-                            const { data: { publicUrl: thumbPublicUrl } } = supabase.storage
-                                .from('project-assets')
-                                .getPublicUrl(thumbPath);
-                            thumbnailUrl = thumbPublicUrl;
-                        }
+                        const thumb = await uploadToBucket("project-assets", projectId, thumbnailBlob, { fileName: "thumb.jpg" });
+                        thumbnailUrl = thumb.publicUrl;
                     } catch (thumbError) {
                         console.error("Failed to generate thumbnail:", thumbError);
                     }
@@ -122,7 +99,7 @@ export function AssetUploadModal({ isOpen, onClose, projectId, onUploadComplete 
             toast.success("Media uploaded successfully");
             onUploadComplete();
             onClose();
-        } catch (error: any) {
+        } catch (error) {
             console.error("Upload error:", error);
             toast.error(`Upload failed: ${error.message}`);
         } finally {
@@ -159,7 +136,7 @@ export function AssetUploadModal({ isOpen, onClose, projectId, onUploadComplete 
             setLinkUrl("");
             onUploadComplete();
             onClose();
-        } catch (error: any) {
+        } catch (error) {
             console.error("Link error:", error);
             toast.error(`Failed to add link: ${error.message}`);
         } finally {
@@ -169,7 +146,7 @@ export function AssetUploadModal({ isOpen, onClose, projectId, onUploadComplete 
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="max-w-md bg-[#0a0a0a] border-border/60 text-white">
+            <DialogContent className="max-w-md bg-background border-border/60 text-foreground">
                 <DialogHeader>
                     <DialogTitle className="text-xl font-semibold tracking-wide flex items-center gap-2">
                         <Upload className="h-5 w-5 text-primary" />
@@ -178,19 +155,19 @@ export function AssetUploadModal({ isOpen, onClose, projectId, onUploadComplete 
                 </DialogHeader>
 
                 <Tabs defaultValue="media" className="mt-4">
-                    <TabsList className="grid grid-cols-2 bg-white/5 border border-white/10 p-1">
-                        <TabsTrigger value="media" className="data-[state=active]:bg-white data-[state=active]:text-black gap-2">
+                    <TabsList className="grid grid-cols-2 bg-foreground/5 border border-foreground/10 p-1">
+                        <TabsTrigger value="media" className="data-[state=active]:bg-foreground data-[state=active]:text-background gap-2">
                             <Image className="h-4 w-4" />
                             MEDIA
                         </TabsTrigger>
-                        <TabsTrigger value="link" className="data-[state=active]:bg-white data-[state=active]:text-black gap-2">
+                        <TabsTrigger value="link" className="data-[state=active]:bg-foreground data-[state=active]:text-background gap-2">
                             <Link className="h-4 w-4" />
                             LINK
                         </TabsTrigger>
                     </TabsList>
 
                     <TabsContent value="media" className="mt-6 space-y-6">
-                        <div className="flex flex-col items-center justify-center border-2 border-dashed border-border/40 rounded-2xl p-8 bg-white/[0.02] hover:bg-white/[0.04] transition-colors cursor-pointer"
+                        <div className="flex flex-col items-center justify-center border-2 border-dashed border-border/40 rounded-2xl p-8 bg-foreground/[0.02] hover:bg-foreground/[0.04] transition-colors cursor-pointer"
                              onClick={() => !isUploading && fileInputRef.current?.click()}>
                             <input
                                 ref={fileInputRef}
@@ -222,7 +199,7 @@ export function AssetUploadModal({ isOpen, onClose, projectId, onUploadComplete 
                                     placeholder="e.g. Portfolio Website"
                                     value={linkTitle}
                                     onChange={(e) => setLinkTitle(e.target.value)}
-                                    className="bg-white/5 border-white/10 text-sm h-11"
+                                    className="bg-foreground/5 border-foreground/10 text-sm h-11"
                                 />
                             </div>
                             <div className="space-y-2">
@@ -233,7 +210,7 @@ export function AssetUploadModal({ isOpen, onClose, projectId, onUploadComplete 
                                     value={linkUrl}
                                     onChange={(e) => setLinkUrl(e.target.value)}
                                     required
-                                    className="bg-white/5 border-white/10 text-sm h-11"
+                                    className="bg-foreground/5 border-foreground/10 text-sm h-11"
                                 />
                             </div>
                             <Button 

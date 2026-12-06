@@ -4,17 +4,27 @@ import { motion } from "framer-motion";
 import { MapPin, ExternalLink, UserPlus, UserMinus, Edit, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+
+/** Profile fields shown on the page (email only present on your own profile). */
+type ProfileView = Pick<
+  Tables<"profiles">,
+  "id" | "muse_name" | "photo_url" | "bio" | "bio_cta_text" | "bio_cta_url" | "location"
+> & { email?: string };
 import { toast } from "sonner";
 import { EditProfileModal } from "@/components/modals/EditProfileModal";
-import { EmptyGridPlaceholder } from "@/components/shared/ContentGrid";
-import { ProjectCard, type ProjectItem } from "@/components/project/ProjectCard";
+import { EmptyGridPlaceholder } from "@/components/shared/EmptyGridPlaceholder";
+import { ProjectCard } from "@/components/project/ProjectCard";
+import { useProfile } from "@/contexts/ProfileContext";
+import { PROJECT_CARD_COLUMNS, toProjectItem, type ProjectItem } from "@/lib/projects";
 
 export default function Profile() {
+  const { refreshProfile } = useProfile();
   const { userId } = useParams<{ userId?: string }>();
   const [activeMainTab, setActiveMainTab] = useState("WORKSHELF");
   const [activeWorkshelfTab, setActiveWorkshelfTab] = useState("My Projects");
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [profile, setProfile] = useState<any>(null);
+  const [profile, setProfile] = useState<ProfileView | null>(null);
   const [stats, setStats] = useState({ followers: 0, following: 0, projects: 0 });
   const [isFollowing, setIsFollowing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -63,7 +73,7 @@ export default function Profile() {
           .single();
 
         if (!profileError && profileData) {
-          setProfile(profileData);
+          setProfile(profileData as unknown as ProfileView);
         } else {
           // Profile not found or error
           console.log("Profile not found or error:", profileError);
@@ -115,7 +125,7 @@ export default function Profile() {
           console.log("Error checking follow status:", err);
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error("Critical error in loadProfile:", error);
     } finally {
       setLoading(false);
@@ -127,7 +137,7 @@ export default function Profile() {
     try {
       const { data, error } = await supabase
         .from('projects')
-        .select('*')
+        .select(PROJECT_CARD_COLUMNS)
         .eq('user_id', profileId)
         .is('parent_id', null)
         .is('deleted_at', null)
@@ -136,16 +146,7 @@ export default function Profile() {
       if (error) throw error;
 
       if (data) {
-        const mappedProjects: ProjectItem[] = data.map(p => ({
-          id: p.id,
-          name: p.title,
-          count: 0,
-          isPrivate: (p.status === "planning" || !p.status) ? true : false,
-          type: p.is_cluster ? "cluster" : "project",
-          status: p.status,
-          thumbnail: p.thumbnail,
-          deleted_at: p.deleted_at
-        }));
+        const mappedProjects: ProjectItem[] = data.map((p) => ({ ...toProjectItem(p), count: 0 }));
         setProjects(mappedProjects);
 
         // Update visual project stats exactly matching grid filtering rules
@@ -165,8 +166,8 @@ export default function Profile() {
   const loadStats = async (userId: string) => {
     try {
       // Cast to any to bypass strict type checking issues with library version
-      const { data: followers } = await (supabase as any).rpc("get_follower_count", { profile_id: userId });
-      const { data: following } = await (supabase as any).rpc("get_following_count", { profile_id: userId });
+      const { data: followers } = await supabase.rpc("get_follower_count", { profile_id: userId });
+      const { data: following } = await supabase.rpc("get_following_count", { profile_id: userId });
 
       setStats(prev => ({
         ...prev,
@@ -197,7 +198,7 @@ export default function Profile() {
       } else {
         // Follow
         // Cast to any to bypass type error
-        await (supabase.from("follows") as any).insert({
+        await supabase.from("follows").insert({
           follower_id: currentUserId,
           following_id: profile.id
         });
@@ -206,7 +207,7 @@ export default function Profile() {
         setStats(prev => ({ ...prev, followers: prev.followers + 1 }));
         toast.success("Following");
       }
-    } catch (error: any) {
+    } catch (error) {
       toast.error(error.message || "Failed to update follow status");
     }
   };
@@ -243,7 +244,7 @@ export default function Profile() {
             {profile.photo_url ? (
               <img src={profile.photo_url} alt={profile.muse_name} className="w-full h-full object-cover" />
             ) : (
-              <span className="text-white text-2xl md:text-3xl font-bold">
+              <span className="text-foreground text-2xl md:text-3xl font-bold">
                 {profile.muse_name?.[0]?.toUpperCase() || "U"}
               </span>
             )}
@@ -345,8 +346,8 @@ export default function Profile() {
           <button
             onClick={() => setActiveMainTab(isOwnProfile ? "MY WORKSHELF" : "WORKSHELF")}
             className={`relative h-full px-4 md:px-5 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeMainTab === (isOwnProfile ? "MY WORKSHELF" : "WORKSHELF")
-              ? "bg-white text-black shadow-sm rounded-md"
-              : "text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-md"
+              ? "bg-foreground text-background shadow-sm rounded-md"
+              : "text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-md"
               }`}
           >
             {isOwnProfile ? "MY WORKSHELF" : "WORKSHELF"}
@@ -354,8 +355,8 @@ export default function Profile() {
           <button
             onClick={() => setActiveMainTab(isOwnProfile ? "MY CALLS" : "CALLS")}
             className={`relative h-full px-4 md:px-5 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeMainTab === (isOwnProfile ? "MY CALLS" : "CALLS")
-              ? "bg-white text-black shadow-sm rounded-lg"
-              : "text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-lg"
+              ? "bg-foreground text-background shadow-sm rounded-lg"
+              : "text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-lg"
               }`}
           >
             {isOwnProfile ? "MY CALLS" : "CALLS"}
@@ -455,7 +456,7 @@ export default function Profile() {
 
                      {/* Divider */}
                      {clusters.length > 0 && normalProjects.length > 0 && (
-                         <hr className="border-white/10" />
+                         <hr className="border-foreground/10" />
                      )}
 
                      {/* Normal projects list */}
@@ -483,7 +484,10 @@ export default function Profile() {
         isOpen={isEditModalOpen}
         onClose={() => setIsEditModalOpen(false)}
         profile={profile}
-        onProfileUpdated={loadProfile}
+        onProfileUpdated={() => {
+          loadProfile();
+          refreshProfile(); // keep the top-nav avatar in sync
+        }}
       />
     </div>
   );

@@ -1,91 +1,84 @@
 import { useState, useEffect } from "react";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 
-interface WebsiteSection {
-    id: string;
-    page_id: string;
-    title: string;
-    content: string;
-    image_urls: string[];
-    alignment: 'left' | 'center' | 'right';
-    order_index: number;
-}
+export type WebsiteSection = Tables<"website_sections">;
 
+const byOrder = (a: WebsiteSection, b: WebsiteSection) => a.order_index - b.order_index;
+
+/**
+ * Loads the CMS sections for a page (by slug) and keeps them live via Supabase
+ * realtime. The realtime channel is removed when the page unmounts or the slug changes.
+ */
 export function useCMS(pageSlug: string) {
-    const [sections, setSections] = useState<WebsiteSection[]>([]);
-    const [loading, setLoading] = useState(true);
+  const [sections, setSections] = useState<WebsiteSection[]>([]);
+  const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        let pageId: string | null = null;
+  useEffect(() => {
+    let cancelled = false;
+    let channel: RealtimeChannel | null = null;
 
-        const setupCMS = async () => {
-            setLoading(true);
-            try {
-                // 1. Get page ID from slug
-                const { data: pageData, error: pageError } = await ((supabase as any)
-                    .from('website_pages')
-                    .select('id')
-                    .eq('slug', pageSlug)
-                    .single());
+    const setup = async () => {
+      setSections([]); // don't show the previous page's sections while loading
+      setLoading(true);
+      try {
+        const { data: page, error: pageError } = await supabase
+          .from("website_pages")
+          .select("id")
+          .eq("slug", pageSlug)
+          .maybeSingle();
 
-                if (pageError || !pageData) {
-                    console.error(`Page not found: ${pageSlug}`, pageError);
-                    setLoading(false);
-                    return;
-                }
+        if (pageError || !page) {
+          if (pageError) console.error(`CMS page "${pageSlug}" failed to load:`, pageError);
+          return;
+        }
 
-                pageId = pageData.id;
+        const { data, error } = await supabase
+          .from("website_sections")
+          .select("*")
+          .eq("page_id", page.id)
+          .order("order_index");
 
-                // 2. Initial fetch of sections
-                const { data: sectionData, error: sectionError } = await ((supabase as any)
-                    .from('website_sections')
-                    .select('*')
-                    .eq('page_id', pageId)
-                    .order('order_index'));
+        if (cancelled) return;
+        if (error) console.error("Error fetching CMS sections:", error);
+        else setSections(data ?? []);
 
-                if (sectionError) {
-                    console.error("Error fetching sections:", sectionError);
-                } else {
-                    setSections(sectionData || []);
-                }
+        channel = supabase
+          .channel(`cms-${pageSlug}`)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "website_sections", filter: `page_id=eq.${page.id}` },
+            (payload) => {
+              if (payload.eventType === "INSERT") {
+                setSections((prev) => [...prev, payload.new as WebsiteSection].sort(byOrder));
+              } else if (payload.eventType === "UPDATE") {
+                const updated = payload.new as WebsiteSection;
+                setSections((prev) => prev.map((s) => (s.id === updated.id ? updated : s)).sort(byOrder));
+              } else if (payload.eventType === "DELETE") {
+                const removedId = (payload.old as Partial<WebsiteSection>).id;
+                setSections((prev) => prev.filter((s) => s.id !== removedId));
+              }
+            },
+          )
+          .subscribe();
 
-                setLoading(false);
+        // Unmounted while subscribing: clean up immediately.
+        if (cancelled && channel) supabase.removeChannel(channel);
+      } catch (err) {
+        console.error("CMS hook error:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
 
-                // 3. Real-time subscription
-                const channel = (supabase as any)
-                    .channel(`cms-${pageSlug}`)
-                    .on(
-                        'postgres_changes',
-                        {
-                            event: '*',
-                            schema: 'public',
-                            table: 'website_sections',
-                            filter: `page_id=eq.${pageId}`
-                        },
-                        (payload: any) => {
-                            console.log("Real-time CMS update:", payload);
-                            if (payload.eventType === 'INSERT') {
-                                setSections(prev => [...prev, payload.new as WebsiteSection].sort((a, b) => a.order_index - b.order_index));
-                            } else if (payload.eventType === 'UPDATE') {
-                                setSections(prev => prev.map(s => s.id === payload.new.id ? payload.new as WebsiteSection : s).sort((a, b) => a.order_index - b.order_index));
-                            } else if (payload.eventType === 'DELETE') {
-                                setSections(prev => prev.filter(s => s.id !== payload.old.id));
-                            }
-                        }
-                    )
-                    .subscribe();
+    setup();
 
-                return () => {
-                    supabase.removeChannel(channel);
-                };
-            } catch (err) {
-                console.error("CMS Hook Error:", err);
-                setLoading(false);
-            }
-        };
+    return () => {
+      cancelled = true;
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [pageSlug]);
 
-        setupCMS();
-    }, [pageSlug]);
-
-    return { sections, loading };
+  return { sections, loading };
 }

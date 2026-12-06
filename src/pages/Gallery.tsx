@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { CategoryTabs } from "@/components/shared/CategoryTabs";
 import { ExploreSearch } from "@/components/search/ExploreSearch";
-import { EmptyGridPlaceholder } from "@/components/shared/ContentGrid";
+import { EmptyGridPlaceholder } from "@/components/shared/EmptyGridPlaceholder";
 import { useApp } from "@/contexts/AppContext";
 
 export default function Gallery() {
@@ -31,7 +31,7 @@ export default function Gallery() {
         </div>
         <EmptyGridPlaceholder count={6} />
         <div className="grid grid-cols-2 md:grid-cols-3 gap-6 mt-6">
-          <button className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-white text-black hover:bg-white/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200">
+          <button className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-foreground text-background hover:bg-foreground/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200">
             Refresh
           </button>
         </div>
@@ -70,7 +70,7 @@ export default function Gallery() {
                 setIsLoginModalOpen(true);
               }
             }}
-            className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-white text-black hover:bg-white/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200"
+            className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-foreground text-background hover:bg-foreground/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200"
           >
             See all
           </button>
@@ -92,7 +92,7 @@ export default function Gallery() {
                 setIsLoginModalOpen(true);
               }
             }}
-            className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-white text-black hover:bg-white/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200"
+            className="col-span-2 md:col-span-1 md:col-start-2 w-full bg-foreground text-background hover:bg-foreground/90 rounded-lg uppercase font-medium text-[14px] h-10 px-6 tracking-widest transition-colors shadow-lg hover:scale-105 transform duration-200"
           >
             See all
           </button>

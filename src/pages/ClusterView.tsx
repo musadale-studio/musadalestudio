@@ -1,24 +1,28 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
 import { ChevronLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { ProjectCard, type ProjectItem } from "@/components/project/ProjectCard";
+import { ProjectCard } from "@/components/project/ProjectCard";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { useApp } from "@/contexts/AppContext";
+import type { Tables } from "@/integrations/supabase/types";
+import { PROJECT_CARD_COLUMNS, toProjectItem, type ProjectItem } from "@/lib/projects";
 
 export default function ClusterView() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const [cluster, setCluster] = useState<any>(null);
+    const [cluster, setCluster] = useState<Tables<"projects"> | null>(null);
     const [projects, setProjects] = useState<ProjectItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [isVisitor, setIsVisitor] = useState(false);
+    const { projectsVersion } = useApp();
 
     useEffect(() => {
         if (!id) return;
         loadClusterData();
-    }, [id]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id, projectsVersion]);
 
     const loadClusterData = async () => {
         setLoading(true);
@@ -43,29 +47,16 @@ export default function ClusterView() {
 
             const { data: projectsData, error: pErr } = await supabase
                 .from('projects')
-                .select('*')
+                .select(PROJECT_CARD_COLUMNS)
                 .eq('parent_id', id)
                 .is('deleted_at', null)
                 .order('created_at', { ascending: false });
 
             if (pErr) throw pErr;
 
-            if (projectsData) {
-                const mapped: ProjectItem[] = projectsData.map(p => ({
-                    id: p.id,
-                    name: p.title,
-                    count: 0,
-                    isPrivate: p.is_private ?? false,
-                    type: "project",
-                    status: p.status,
-                    thumbnail: p.thumbnail,
-                    deleted_at: p.deleted_at,
-                    parent_id: p.parent_id
-                }));
-                setProjects(mapped);
-            }
+            setProjects((projectsData ?? []).map((p) => toProjectItem(p)));
 
-        } catch (error: any) {
+        } catch (error) {
             console.error("Error loading cluster:", error);
             toast.error("Failed to load cluster details");
         } finally {
@@ -94,13 +85,13 @@ export default function ClusterView() {
     return (
         <div className="p-6 pb-20 max-w-6xl mx-auto space-y-8">
             <div className="flex items-center">
-                <Button variant="ghost" size="sm" onClick={() => navigate(-1)} className="text-muted-foreground hover:text-white">
+                <Button variant="ghost" size="sm" onClick={() => navigate(-1)} className="text-muted-foreground hover:text-foreground">
                     <ChevronLeft className="h-4 w-4 mr-1" /> Back to Workshelf
                 </Button>
             </div>
 
             <div className="text-center">
-                <h1 className="text-2xl md:text-3xl font-bold text-white tracking-wide">
+                <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-wide">
                     {cluster.title}
                 </h1>
             </div>

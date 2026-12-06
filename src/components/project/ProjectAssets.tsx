@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileUp, Link as LinkIcon, Image as ImageIcon, Video, Trash2, ExternalLink, Play, FolderArchive } from "lucide-react";
+import { FileUp, Link as LinkIcon, Video, Trash2, Play, FolderArchive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { AssetUploadModal } from "./AssetUploadModal";
 import { toast } from "sonner";
 import { useParams } from "react-router-dom";
+import { storagePathFromPublicUrl } from "@/lib/storage";
 
 export interface ProjectAsset {
     id: string;
@@ -18,7 +19,7 @@ export interface ProjectAsset {
     created_at: string;
 }
 
-export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: () => void; projectId?: string }) {
+export function ProjectAssets({ projectId: propProjectId }: { projectId?: string }) {
     const { id: urlId } = useParams();
     const projectId = propProjectId || urlId;
     const [assets, setAssets] = useState<ProjectAsset[]>([]);
@@ -40,7 +41,7 @@ export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: (
 
             if (error) throw error;
             setAssets(data || []);
-        } catch (error: any) {
+        } catch (error) {
             console.error("Error fetching assets:", error);
             toast.error("Failed to load assets");
         } finally {
@@ -56,22 +57,12 @@ export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: (
         try {
             // 1. If media, delete from storage first
             if (asset.type === 'media') {
-                const url = new URL(asset.url);
-                const pathParts = url.pathname.split('/');
-                const fileName = pathParts[pathParts.length - 1];
-                const filePath = `${projectId}/${fileName}`;
-
-                await supabase.storage
-                    .from('project-assets')
-                    .remove([filePath]);
-
-                // Also delete thumbnail if exists
-                if (asset.thumbnail_url) {
-                    const thumbUrl = new URL(asset.thumbnail_url);
-                    const thumbParts = thumbUrl.pathname.split('/');
-                    const thumbFileName = thumbParts[thumbParts.length - 1];
-                    const thumbPath = `${projectId}/${thumbFileName}`;
-                    await supabase.storage.from('project-assets').remove([thumbPath]);
+                const paths = [asset.url, asset.thumbnail_url]
+                    .filter(Boolean)
+                    .map((url) => storagePathFromPublicUrl("project-assets", url as string))
+                    .filter((p): p is string => !!p);
+                if (paths.length > 0) {
+                    await supabase.storage.from('project-assets').remove(paths);
                 }
             }
 
@@ -85,7 +76,7 @@ export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: (
 
             toast.success("Asset removed");
             fetchAssets();
-        } catch (error: any) {
+        } catch (error) {
             console.error("Delete error:", error);
             toast.error("Failed to delete asset");
         }
@@ -113,7 +104,7 @@ export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: (
                         <Button 
                             onClick={() => setIsUploadModalOpen(true)}
                             size="sm" 
-                            className="gap-2 h-10 px-6 rounded-xl shadow-lg border border-border bg-transparent text-white hover:bg-white hover:text-black transition-colors"
+                            className="gap-2 h-10 px-6 rounded-xl shadow-lg border border-border bg-transparent text-foreground hover:bg-foreground hover:text-background transition-colors"
                             disabled={!projectId || projectId === "new"}
                         >
                             <FileUp className="h-4 w-4" />
@@ -123,26 +114,26 @@ export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: (
                 </div>
 
                 {(!projectId || projectId === "new") ? (
-                    <div className="py-20 text-center rounded-3xl border border-dashed border-border bg-white/[0.01]">
+                    <div className="py-20 text-center rounded-3xl border border-dashed border-border bg-foreground/[0.01]">
                         <p className="text-muted-foreground italic opacity-25">Save your project overview first to enable asset uploads.</p>
                     </div>
                 ) : isLoading ? (
                     <div className="space-y-8">
                         <div className="space-y-4">
                             {[...Array(2)].map((_, i) => (
-                                <div key={i} className="h-16 rounded-xl bg-white/[0.03] animate-pulse" />
+                                <div key={i} className="h-16 rounded-xl bg-foreground/[0.03] animate-pulse" />
                             ))}
                         </div>
                         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
                             {[...Array(4)].map((_, i) => (
-                                <div key={i} className="aspect-[3/2] rounded-2xl bg-white/[0.03] animate-pulse" />
+                                <div key={i} className="aspect-[3/2] rounded-2xl bg-foreground/[0.03] animate-pulse" />
                             ))}
                         </div>
                     </div>
                 ) : assets.length === 0 ? (
-                    <div className="py-20 text-center rounded-3xl border-2 border-dashed border-border/40 bg-white/[0.01]">
+                    <div className="py-20 text-center rounded-3xl border-2 border-dashed border-border/40 bg-foreground/[0.01]">
                         <div className="max-w-xs mx-auto space-y-4">
-                            <div className="w-16 h-16 rounded-2xl bg-white/5 flex items-center justify-center mx-auto opacity-20">
+                            <div className="w-16 h-16 rounded-2xl bg-foreground/5 flex items-center justify-center mx-auto opacity-20">
                                 <FileUp className="h-8 w-8 text-muted-foreground" />
                             </div>
                             <div className="space-y-1">
@@ -166,7 +157,7 @@ export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: (
                                                 initial={{ opacity: 0, x: -10 }}
                                                 animate={{ opacity: 1, x: 0 }}
                                                 exit={{ opacity: 0, x: -10 }}
-                                                className="group flex items-center gap-3 py-3 px-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.08] transition-all cursor-pointer"
+                                                className="group flex items-center gap-3 py-3 px-4 rounded-xl border border-foreground/5 bg-foreground/[0.02] hover:bg-foreground/[0.08] transition-all cursor-pointer"
                                                 onClick={() => window.open(link.url, '_blank')}
                                             >
                                                 <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400 shrink-0">
@@ -205,7 +196,7 @@ export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: (
                                 <div className="lg:pr-12 space-y-6">
                                     <h3 className="text-xs uppercase tracking-widest text-muted-foreground/50 font-bold">Project Images</h3>
                                     {media.filter(a => !a.mime_type?.startsWith('video/')).length === 0 ? (
-                                        <div className="py-14 text-center rounded-2xl border border-dashed border-border/20 bg-white/[0.01]">
+                                        <div className="py-14 text-center rounded-2xl border border-dashed border-border/20 bg-foreground/[0.01]">
                                             <p className="text-xs text-muted-foreground/30 italic">No images uploaded</p>
                                         </div>
                                     ) : (
@@ -218,7 +209,7 @@ export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: (
                                                         initial={{ opacity: 0, scale: 0.95 }}
                                                         animate={{ opacity: 1, scale: 1 }}
                                                         exit={{ opacity: 0, scale: 0.95 }}
-                                                        className="group relative flex flex-col rounded-2xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.05] transition-all overflow-hidden aspect-[3/2] cursor-pointer"
+                                                        className="group relative flex flex-col rounded-2xl border border-foreground/10 bg-foreground/[0.02] hover:bg-foreground/[0.05] transition-all overflow-hidden aspect-[3/2] cursor-pointer"
                                                         onClick={() => window.open(asset.url, '_blank')}
                                                     >
                                                         <div className="w-full h-full relative">
@@ -247,7 +238,7 @@ export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: (
                                 <div className="lg:pl-12 space-y-6 mt-12 lg:mt-0">
                                     <h3 className="text-xs uppercase tracking-widest text-muted-foreground/50 font-bold">Project Videos</h3>
                                     {media.filter(a => a.mime_type?.startsWith('video/')).length === 0 ? (
-                                        <div className="py-14 text-center rounded-2xl border border-dashed border-border/20 bg-white/[0.01]">
+                                        <div className="py-14 text-center rounded-2xl border border-dashed border-border/20 bg-foreground/[0.01]">
                                             <p className="text-xs text-muted-foreground/30 italic">No videos uploaded</p>
                                         </div>
                                     ) : (
@@ -260,7 +251,7 @@ export function ProjectAssets({ onSave, projectId: propProjectId }: { onSave?: (
                                                         initial={{ opacity: 0, scale: 0.95 }}
                                                         animate={{ opacity: 1, scale: 1 }}
                                                         exit={{ opacity: 0, scale: 0.95 }}
-                                                        className="group relative flex flex-col rounded-2xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.05] transition-all overflow-hidden aspect-[3/2] cursor-pointer"
+                                                        className="group relative flex flex-col rounded-2xl border border-foreground/10 bg-foreground/[0.02] hover:bg-foreground/[0.05] transition-all overflow-hidden aspect-[3/2] cursor-pointer"
                                                         onClick={() => window.open(asset.url, '_blank')}
                                                     >
                                                         <div className="w-full h-full relative">

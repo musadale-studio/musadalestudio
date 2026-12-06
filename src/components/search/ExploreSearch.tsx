@@ -1,24 +1,17 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search as SearchIcon, User, ArrowRight, Loader2 } from "lucide-react";
+import { Search as User, ArrowRight, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
+import { searchMuses, useDebouncedMuseSearch, type MuseSearchResult } from "@/hooks/useMuseSearch";
+import { useClickOutside } from "@/hooks/useClickOutside";
 import { motion, AnimatePresence } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
-
-interface SearchResult {
-    id: string;
-    muse_name: string;
-    photo_url: string | null;
-}
 
 export function ExploreSearch() {
     const [activeTab, setActiveTab] = useState<"muses" | "projects">("muses");
     const [query, setQuery] = useState("");
-    const [results, setResults] = useState<SearchResult[]>([]); // Grid results
-    const [dropdownResults, setDropdownResults] = useState<SearchResult[]>([]); // Dropdown results
+    const [results, setResults] = useState<MuseSearchResult[]>([]); // Grid results
     const [loading, setLoading] = useState(false);
-    const [dropdownLoading, setDropdownLoading] = useState(false);
     const [hasSearched, setHasSearched] = useState(false);
     const [showDropdown, setShowDropdown] = useState(false);
 
@@ -26,50 +19,11 @@ export function ExploreSearch() {
     const navigate = useNavigate();
     const { user, setIsLoginModalOpen } = useApp();
 
-    // Debounced search for dropdown
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            if (query.trim().length > 0 && activeTab === "muses") {
-                performDropdownSearch(query);
-            } else {
-                setDropdownResults([]);
-                setShowDropdown(false);
-            }
-        }, 300);
+    const { results: dropdownResults, loading: dropdownLoading } = useDebouncedMuseSearch(query, {
+        enabled: activeTab === "muses",
+    });
 
-        return () => clearTimeout(timer);
-    }, [query, activeTab]);
-
-    // Handle click outside to close dropdown
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
-                setShowDropdown(false);
-            }
-        };
-
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-
-    const performDropdownSearch = async (searchQuery: string) => {
-        if (activeTab === "projects") return;
-
-        setDropdownLoading(true);
-        try {
-            const { data, error } = await (supabase as any).rpc("search_users_by_muse_name", {
-                search_query: searchQuery,
-            });
-
-            if (error) throw error;
-            setDropdownResults(data || []);
-            setShowDropdown(true);
-        } catch (error) {
-            console.error("Dropdown search error:", error);
-        } finally {
-            setDropdownLoading(false);
-        }
-    };
+    useClickOutside(searchContainerRef, useCallback(() => setShowDropdown(false), []));
 
     const handleSearch = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -82,12 +36,7 @@ export function ExploreSearch() {
         setResults([]);
 
         try {
-            const { data, error } = await (supabase as any).rpc("search_users_by_muse_name", {
-                search_query: query,
-            });
-
-            if (error) throw error;
-            setResults(data || []);
+            setResults(await searchMuses(query));
         } catch (error) {
             console.error("Full search error:", error);
         } finally {
@@ -165,7 +114,7 @@ export function ExploreSearch() {
                                                             <img src={result.photo_url} alt={result.muse_name} className="w-full h-full object-cover" />
                                                         ) : (
                                                             <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-purple-500 to-pink-500">
-                                                                <User className="h-4 w-4 text-white" />
+                                                                <User className="h-4 w-4 text-foreground" />
                                                             </div>
                                                         )}
                                                     </div>
@@ -192,8 +141,8 @@ export function ExploreSearch() {
                                     setHasSearched(false);
                                 }}
                                 className={`relative h-full px-4 md:px-5 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === "muses"
-                                    ? "bg-white text-black shadow-sm rounded-md"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-md"
+                                    ? "bg-foreground text-background shadow-sm rounded-md"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-md"
                                     }`}
                             >
                                 MUSES
@@ -206,8 +155,8 @@ export function ExploreSearch() {
                                     setHasSearched(false);
                                 }}
                                 className={`relative h-full px-4 md:px-5 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === "projects"
-                                    ? "bg-white text-black shadow-sm rounded-lg"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-lg"
+                                    ? "bg-foreground text-background shadow-sm rounded-lg"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-lg"
                                     }`}
                             >
                                 PROJECTS
@@ -241,10 +190,10 @@ export function ExploreSearch() {
                                     animate={{ opacity: 1, scale: 1 }}
                                     transition={{ delay: index * 0.05 }}
                                     onClick={() => handleProfileClick(result.id)}
-                                    className="group relative bg-secondary/20 hover:bg-secondary/40 border border-white/5 rounded-xl p-4 cursor-pointer transition-all hover:scale-[1.02] hover:border-white/10"
+                                    className="group relative bg-secondary/20 hover:bg-secondary/40 border border-foreground/5 rounded-xl p-4 cursor-pointer transition-all hover:scale-[1.02] hover:border-foreground/10"
                                 >
                                     <div className="flex items-center gap-4">
-                                        <div className="w-12 h-12 md:w-14 md:h-14 rounded-full overflow-hidden bg-secondary flex-shrink-0 border border-white/10">
+                                        <div className="w-12 h-12 md:w-14 md:h-14 rounded-full overflow-hidden bg-secondary flex-shrink-0 border border-foreground/10">
                                             {result.photo_url ? (
                                                 <img
                                                     src={result.photo_url}
@@ -253,12 +202,12 @@ export function ExploreSearch() {
                                                 />
                                             ) : (
                                                 <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-purple-900/50 to-pink-900/50">
-                                                    <User className="h-6 w-6 text-white/50" />
+                                                    <User className="h-6 w-6 text-foreground/50" />
                                                 </div>
                                             )}
                                         </div>
                                         <div className="min-w-0 flex-1">
-                                            <h3 className="text-base md:text-lg font-bold text-white group-hover:text-primary transition-colors truncate">
+                                            <h3 className="text-base md:text-lg font-bold text-foreground group-hover:text-primary transition-colors truncate">
                                                 {result.muse_name}
                                             </h3>
                                             <p className="text-xs md:text-sm text-muted-foreground truncate">View Profile</p>

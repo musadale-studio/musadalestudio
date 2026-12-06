@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Home, Compass, ShoppingBag, FolderOpen, User, Settings, Plus, Search, Bookmark } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
@@ -37,7 +36,7 @@ export function CommandPalette() {
             <Home className="mr-2 h-4 w-4" />
             <span>Home</span>
           </CommandItem>
-          <CommandItem onSelect={() => runCommand(() => navigate("/discover"))}>
+          <CommandItem onSelect={() => runCommand(() => navigate("/gallery"))}>
             <Compass className="mr-2 h-4 w-4" />
             <span>Discover</span>
           </CommandItem>
@@ -45,9 +44,9 @@ export function CommandPalette() {
             <ShoppingBag className="mr-2 h-4 w-4" />
             <span>Shop</span>
           </CommandItem>
-          <CommandItem onSelect={() => runCommand(() => navigate("/clusters"))}>
+          <CommandItem onSelect={() => runCommand(() => navigate("/workshelf"))}>
             <FolderOpen className="mr-2 h-4 w-4" />
-            <span>Clusters</span>
+            <span>Workshelf</span>
           </CommandItem>
           <CommandItem onSelect={() => runCommand(() => navigate("/saved"))}>
             <Bookmark className="mr-2 h-4 w-4" />
@@ -66,9 +65,9 @@ export function CommandPalette() {
             <Plus className="mr-2 h-4 w-4" />
             <span>Create Cluster</span>
           </CommandItem>
-          <CommandItem onSelect={() => runCommand(() => navigate("/search"))}>
+          <CommandItem onSelect={() => runCommand(() => navigate("/gallery"))}>
             <Search className="mr-2 h-4 w-4" />
-            <span>Search</span>
+            <span>Search muses</span>
           </CommandItem>
           <CommandItem onSelect={() => runCommand(() => setIsSettingsModalOpen(true))}>
             <Settings className="mr-2 h-4 w-4" />

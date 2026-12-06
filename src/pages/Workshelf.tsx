@@ -1,25 +1,47 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, FolderOpen, Lock, Globe, Trash2, Search, ArrowRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Plus, FolderOpen, Lock, Trash2, Search } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { EmptyGridPlaceholder } from "@/components/shared/ContentGrid";
-import { ProjectCard, type ProjectItem } from "@/components/project/ProjectCard";
+import { EmptyGridPlaceholder } from "@/components/shared/EmptyGridPlaceholder";
+import { ProjectCard } from "@/components/project/ProjectCard";
+import {
+    PROJECT_CARD_COLUMNS,
+    getWorkshelfTab,
+    purgeExpiredRecycleBin,
+    toProjectItem,
+    type ProjectItem,
+    type WorkshelfTab,
+} from "@/lib/projects";
 import { Input } from "@/components/ui/input";
+
+/** Maps the ?tab= URL param (incl. legacy aliases) to a Workshelf tab. */
+function tabFromParam(param: string | null): WorkshelfTab | null {
+    switch (param) {
+        case "my-projects":
+        case "finished":
+            return "my-projects";
+        case "work-in-progress":
+        case "wip":
+            return "work-in-progress";
+        case "recycle-bin":
+            return "recycle-bin";
+        default:
+            return null;
+    }
+}
 
 export default function Workshelf() {
     const [searchParams, setSearchParams] = useSearchParams();
     const tabParam = searchParams.get("tab");
-    const isNew = searchParams.get("new") === "true";
 
     const [activeTab, setActiveTab] = useState<"my-projects" | "work-in-progress" | "recycle-bin">(
-        (tabParam === "finished" || tabParam === "my-projects") ? "my-projects" : "work-in-progress"
+        tabFromParam(tabParam) ?? "work-in-progress"
     );
     const navigate = useNavigate();
-    const { setIsCreateClusterModalOpen, setActiveWorkshelfTab } = useApp();
+    const { setIsCreateClusterModalOpen, setActiveWorkshelfTab, projectsVersion } = useApp();
 
     useEffect(() => {
         if (activeTab) {
@@ -34,7 +56,7 @@ export default function Workshelf() {
     const [showSearchDropdown, setShowSearchDropdown] = useState(false);
     const searchContainerRef = useRef<HTMLDivElement>(null);
 
-    const passedTitle = searchParams.get("title");
+    const hasPurgedRef = useRef(false);
 
     const fetchProjects = async () => {
         setIsLoading(true);
@@ -42,28 +64,22 @@ export default function Workshelf() {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return;
 
+            // Once per visit: permanently remove recycle-bin items past their 30 days.
+            if (!hasPurgedRef.current) {
+                hasPurgedRef.current = true;
+                await purgeExpiredRecycleBin(user.id);
+            }
+
             const { data, error } = await supabase
                 .from('projects')
-                .select('*')
+                .select(PROJECT_CARD_COLUMNS)
                 .eq('user_id', user.id)
                 .order('created_at', { ascending: false });
 
             if (error) throw error;
 
-            if (data) {
-                const mappedProjects: ProjectItem[] = data.map(p => ({
-                    id: p.id,
-                    name: p.title,
-                    count: data.filter(inner => inner.parent_id === p.id && !inner.deleted_at).length,
-                    isPrivate: (p.status === "planning" || !p.status) ? true : false,
-                    type: p.is_cluster ? "cluster" : "project",
-                    status: p.status,
-                    thumbnail: p.thumbnail,
-                    deleted_at: p.deleted_at,
-                    parent_id: p.parent_id
-                }));
-                setProjects(mappedProjects);
-            }
+            const rows = data ?? [];
+            setProjects(rows.map((p) => toProjectItem(p, rows)));
         } catch (error) {
             console.error('Error fetching projects:', error);
             toast.error("Failed to load projects");
@@ -74,38 +90,20 @@ export default function Workshelf() {
 
     useEffect(() => {
         fetchProjects();
-    }, []);
+    }, [projectsVersion]);
 
-    // Filter projects based on the active tab
-    const displayProjects = projects.filter(p => {
-        const isDeleted = !!p.deleted_at;
-        if (activeTab === "recycle-bin") {
-            return isDeleted;
-        }
-        if (isDeleted) return false; // Hide from standard tabs
+    /** Whether a project belongs to the active tab (ignoring cluster nesting). */
+    const belongsToActiveTab = (p: ProjectItem) => {
+        if (activeTab === "recycle-bin") return !!p.deleted_at;
+        return !p.deleted_at && getWorkshelfTab(p.status) === activeTab;
+    };
 
-        if (activeTab === "my-projects") {
-            return (p.status === "ongoing" || p.status === "completed") && !p.parent_id;
-        }
-        return (p.status === "planning" || !p.status) && !p.parent_id;
-    });
+    // Top-level items for the grid (projects inside a cluster are shown in the cluster)
+    const displayProjects = projects.filter((p) => belongsToActiveTab(p) && (activeTab === "recycle-bin" || !p.parent_id));
 
-    const searchResults = projects.filter(p => {
-        const isDeleted = !!p.deleted_at;
-        if (activeTab === "recycle-bin") {
-            if (!isDeleted) return false;
-        } else {
-            if (isDeleted) return false;
-        }
-
-        if (activeTab === "my-projects") {
-            if (!(p.status === "ongoing" || p.status === "completed")) return false;
-        } else {
-            if (!(p.status === "planning" || !p.status)) return false;
-        }
-
-        return p.name.toLowerCase().includes(searchQuery.toLowerCase());
-    });
+    const searchResults = projects.filter(
+        (p) => belongsToActiveTab(p) && p.name.toLowerCase().includes(searchQuery.toLowerCase())
+    );
 
     const handleSearchSubmit = (item: ProjectItem) => {
         if (item.parent_id) {
@@ -143,11 +141,8 @@ export default function Workshelf() {
     }, [isLoading]);
 
     useEffect(() => {
-        if (tabParam === "finished" || tabParam === "my-projects") {
-            setActiveTab("my-projects");
-        } else if (tabParam === "work-in-progress" || tabParam === "wip") {
-            setActiveTab("work-in-progress");
-        }
+        const tab = tabFromParam(tabParam);
+        if (tab) setActiveTab(tab);
     }, [tabParam]);
 
     return (
@@ -243,8 +238,8 @@ export default function Workshelf() {
                             <button
                                 onClick={() => setActiveTab("my-projects")}
                                 className={`relative h-full px-4 md:px-5 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === "my-projects"
-                                    ? "bg-white text-black shadow-sm rounded-md"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-md"
+                                    ? "bg-foreground text-background shadow-sm rounded-md"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-md"
                                     }`}
                             >
                                 MY PROJECTS
@@ -252,8 +247,8 @@ export default function Workshelf() {
                             <button
                                 onClick={() => setActiveTab("work-in-progress")}
                                 className={`relative h-full px-4 md:px-5 text-[10px] md:text-xs font-medium uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center gap-2 ${activeTab === "work-in-progress"
-                                    ? "bg-white text-black shadow-sm rounded-lg"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-lg"
+                                    ? "bg-foreground text-background shadow-sm rounded-lg"
+                                    : "text-muted-foreground hover:text-foreground hover:bg-foreground/5 rounded-lg"
                                     }`}
                             >
                                 WORK IN PROGRESS
@@ -307,7 +302,6 @@ export default function Workshelf() {
                                         <ProjectCard
                                             project={project}
                                             index={i}
-                                            onRefresh={fetchProjects}
                                         />
                                     </div>
                                 ))}
@@ -331,11 +325,11 @@ export default function Workshelf() {
 
                     {/* Divider */}
                     {(activeTab !== "recycle-bin" || (displayProjects.filter(p => p.type === "cluster").length > 0 && displayProjects.filter(p => p.type === "project").length > 0)) && (
-                        <hr className="border-white/10" />
+                        <hr className="border-foreground/10" />
                     )}
 
                     {/* Projects Section */}
-                    {true && (
+                    {(
                         <div className="space-y-4">
                             <h3 className="text-xs md:text-sm font-medium tracking-widest uppercase text-muted-foreground">
                                 {activeTab === "recycle-bin" ? "ARCHIVED PROJECTS" : "PROJECTS"}
@@ -346,7 +340,6 @@ export default function Workshelf() {
                                         <ProjectCard
                                             project={project}
                                             index={i + displayProjects.filter(p => p.type === "cluster").length}
-                                            onRefresh={fetchProjects}
                                         />
                                     </div>
                                 ))}

@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { UserSearch } from "@/components/search/UserSearch";
-import { EmptyGridPlaceholder } from "@/components/shared/ContentGrid";
+import { EmptyGridPlaceholder } from "@/components/shared/EmptyGridPlaceholder";
 import { useCMS } from "@/hooks/useCMS";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "@/contexts/AppContext";

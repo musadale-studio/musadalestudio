@@ -1,31 +1,35 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { motion } from "framer-motion";
-import { ChevronLeft, FileText, Download, Users, Box, Image as ImageIcon } from "lucide-react";
+import { ChevronLeft, FileText, Download, Users, Box } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { Tables } from "@/integrations/supabase/types";
+import type { Requirement } from "@/lib/projects";
+import { previewKey, readPreview } from "@/lib/preview";
+
+type ProjectView = Omit<Tables<"projects">, "crew_requirements" | "resource_requirements"> & {
+    crew_requirements: Requirement[] | null;
+    resource_requirements: Requirement[] | null;
+};
 
 export default function PublicProjectView() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const [project, setProject] = useState<any>(null);
-    const [assets, setAssets] = useState<any[]>([]);
+    const [project, setProject] = useState<ProjectView | null>(null);
+    const [assets, setAssets] = useState<Tables<"project_assets">[]>([]);
     const [loading, setLoading] = useState(true);
+    const isOwnerRef = useRef(false);
 
     useEffect(() => {
         if (!id) return;
         loadProject();
 
-        // Listen for unsaved changes from the editor tab in real-time
+        // Owner only: follow unsaved changes from the editor tab in real time.
         const handleStorage = (e: StorageEvent) => {
-            if (e.key === `preview_${id}` && e.newValue) {
-                try {
-                    const parsed = JSON.parse(e.newValue);
-                    setProject((prev: any) => ({ ...prev, ...parsed }));
-                } catch (err) {
-                    // Ignore parse errors silently
-                }
-            }
+            if (e.key !== previewKey(id) || !isOwnerRef.current) return;
+            const fields = readPreview(id, e.newValue);
+            if (fields) setProject((prev) => (prev ? { ...prev, ...fields } : prev));
         };
 
         window.addEventListener('storage', handleStorage);
@@ -47,18 +51,11 @@ export default function PublicProjectView() {
                 return;
             }
 
-            // Immediately apply any unsaved changes that already exist in localStorage
-            const localPreview = localStorage.getItem(`preview_${id}`);
-            if (localPreview) {
-                try {
-                    const parsed = JSON.parse(localPreview);
-                    setProject({ ...projectData, ...parsed });
-                } catch(e) {
-                    setProject(projectData);
-                }
-            } else {
-                setProject(projectData);
-            }
+            // Only the owner sees their own unsaved editor changes (src/lib/preview.ts).
+            const { data: { session } } = await supabase.auth.getSession();
+            isOwnerRef.current = session?.user.id === projectData.user_id;
+            const preview = isOwnerRef.current ? readPreview(projectData.id) : null;
+            setProject({ ...(projectData as unknown as ProjectView), ...(preview ?? {}) });
 
             const { data: assetsData, error: aErr } = await supabase
                 .from('project_assets')
@@ -99,7 +96,7 @@ export default function PublicProjectView() {
         <div className="p-6 md:p-10 pb-24 max-w-[1000px] mx-auto min-h-screen pt-24">
             {/* Nav */}
             <div className="mb-12">
-                <Button variant="ghost" size="sm" onClick={() => window.close()} className="text-muted-foreground hover:text-white pl-0">
+                <Button variant="ghost" size="sm" onClick={() => window.close()} className="text-muted-foreground hover:text-foreground pl-0">
                     <ChevronLeft className="h-4 w-4 mr-1" /> Back
                 </Button>
             </div>
@@ -118,12 +115,12 @@ export default function PublicProjectView() {
                     <div className="space-y-4">
                         <div className="flex items-center gap-3">
                             {project.status && (
-                                <span className="text-[10px] uppercase tracking-widest px-2 py-1 bg-white/5 border border-white/10 rounded-md text-muted-foreground">
+                                <span className="text-[10px] uppercase tracking-widest px-2 py-1 bg-foreground/5 border border-foreground/10 rounded-md text-muted-foreground">
                                     {getStatusLabel(project.status)}
                                 </span>
                             )}
                         </div>
-                        <h1 className="text-4xl md:text-5xl lg:text-7xl font-bold tracking-tight text-white">{project.title}</h1>
+                        <h1 className="text-4xl md:text-5xl lg:text-7xl font-bold tracking-tight text-foreground">{project.title}</h1>
                         {project.brief && (
                             <div className="space-y-3">
                                 <h3 className="text-xs uppercase tracking-widest text-muted-foreground/50 font-bold">Project Brief</h3>
@@ -135,14 +132,14 @@ export default function PublicProjectView() {
                     {project.description && project.description !== "<p></p>" && (
                         <div className="space-y-3 mt-8">
                             <h3 className="text-xs uppercase tracking-widest text-muted-foreground/50 font-bold">Project Description</h3>
-                            <div className="prose prose-invert max-w-none text-muted-foreground leading-relaxed" dangerouslySetInnerHTML={{ __html: project.description }} />
+                            <div className="prose dark:prose-invert max-w-none text-muted-foreground leading-relaxed" dangerouslySetInnerHTML={{ __html: project.description }} />
                         </div>
                     )}
 
                     {(project.primary_medium || project.secondary_medium) && (
                         <div className="flex flex-wrap gap-2 mt-8">
                             {project.primary_medium && (
-                                <div className="flex items-center justify-center py-1.5 px-4 rounded-full bg-white text-black text-[10px] font-bold uppercase tracking-widest shadow-lg shadow-white/10 leading-none">
+                                <div className="flex items-center justify-center py-1.5 px-4 rounded-full bg-foreground text-background text-[10px] font-bold uppercase tracking-widest shadow-lg shadow-foreground/10 leading-none">
                                     {project.primary_medium.split('_').map((word: string) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
                                 </div>
                             )}
@@ -154,7 +151,7 @@ export default function PublicProjectView() {
                                     // Handle stringified JSON or Postgres array format
                                     const cleaned = project.secondary_medium.trim();
                                     if (cleaned.startsWith('[') && cleaned.endsWith(']')) {
-                                        try { mediums = JSON.parse(cleaned); } catch(e) { mediums = [cleaned]; }
+                                        try { mediums = JSON.parse(cleaned); } catch { mediums = [cleaned]; }
                                     } else if (cleaned.startsWith('{') && cleaned.endsWith('}')) {
                                         mediums = cleaned.slice(1, -1).split(',').map(s => s.trim().replace(/^"|"$/g, ''));
                                     } else {
@@ -163,7 +160,7 @@ export default function PublicProjectView() {
                                 }
 
                                 return mediums.map((m: string) => (
-                                    <div key={m} className="flex items-center justify-center py-1.5 px-4 rounded-full bg-transparent border border-white/40 text-white text-[10px] font-medium uppercase tracking-widest hover:border-white transition-colors leading-none">
+                                    <div key={m} className="flex items-center justify-center py-1.5 px-4 rounded-full bg-transparent border border-foreground/40 text-foreground text-[10px] font-medium uppercase tracking-widest hover:border-white transition-colors leading-none">
                                         {m.split('_').map((word: string) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
                                     </div>
                                 ));
@@ -179,17 +176,17 @@ export default function PublicProjectView() {
                     <h2 className="text-2xl md:text-3xl font-light tracking-widest uppercase">Crew & Resources</h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 mt-8">
                         {/* Crew Roles */}
-                        <div className="flex flex-col gap-6 rounded-2xl border-2 border-border/60 bg-[#0a0a0a] p-6 md:p-8 shadow-xl shadow-blue-500/5">
+                        <div className="flex flex-col gap-6 rounded-2xl border-2 border-border/60 bg-background p-6 md:p-8 shadow-xl shadow-blue-500/5">
                             {/* Required */}
                             <div className="flex flex-col gap-4">
-                                <div className="flex items-center gap-2 border-b border-white/5 pb-2">
+                                <div className="flex items-center gap-2 border-b border-foreground/5 pb-2">
                                     <Users className="h-4 w-4 text-muted-foreground/50" />
                                     <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground/50">Crew Roles Needed</h3>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
-                                    {crewReqs.filter((r: any) => !r.done).length > 0 ? (
-                                        crewReqs.filter((r: any) => !r.done).map((req: any, i: number) => (
-                                            <div key={i} className="py-1.5 px-3 rounded-full bg-white/5 border border-white/10 text-muted-foreground text-[10px] font-medium uppercase tracking-wider">
+                                    {crewReqs.filter((r: Requirement) => !r.done).length > 0 ? (
+                                        crewReqs.filter((r: Requirement) => !r.done).map((req: Requirement, i: number) => (
+                                            <div key={i} className="py-1.5 px-3 rounded-full bg-foreground/5 border border-foreground/10 text-muted-foreground text-[10px] font-medium uppercase tracking-wider">
                                                 {req.text}
                                             </div>
                                         ))
@@ -201,13 +198,13 @@ export default function PublicProjectView() {
                             
                             {/* Onboarded */}
                             <div className="flex flex-col gap-4">
-                                <div className="flex items-center gap-2 border-b border-white/5 pb-2">
+                                <div className="flex items-center gap-2 border-b border-foreground/5 pb-2">
                                     <Users className="h-4 w-4 text-blue-400" />
                                     <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground/50">Crew Onboarded</h3>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
-                                    {crewReqs.filter((r: any) => r.done).length > 0 ? (
-                                        crewReqs.filter((r: any) => r.done).map((req: any, i: number) => (
+                                    {crewReqs.filter((r: Requirement) => r.done).length > 0 ? (
+                                        crewReqs.filter((r: Requirement) => r.done).map((req: Requirement, i: number) => (
                                             <div key={i} className="py-1.5 px-3 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-100 text-[10px] font-medium uppercase tracking-wider">
                                                 {req.text}
                                             </div>
@@ -220,17 +217,17 @@ export default function PublicProjectView() {
                         </div>
 
                         {/* Resources */}
-                        <div className="flex flex-col gap-6 rounded-2xl border-2 border-border/60 bg-[#0a0a0a] p-6 md:p-8 shadow-xl shadow-purple-500/5">
+                        <div className="flex flex-col gap-6 rounded-2xl border-2 border-border/60 bg-background p-6 md:p-8 shadow-xl shadow-purple-500/5">
                             {/* Required */}
                             <div className="flex flex-col gap-4">
-                                <div className="flex items-center gap-2 border-b border-white/5 pb-2">
+                                <div className="flex items-center gap-2 border-b border-foreground/5 pb-2">
                                     <Box className="h-4 w-4 text-muted-foreground/50" />
                                     <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground/50">Resources Needed</h3>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
-                                    {resourceReqs.filter((r: any) => !r.done).length > 0 ? (
-                                        resourceReqs.filter((r: any) => !r.done).map((req: any, i: number) => (
-                                            <div key={i} className="py-1.5 px-3 rounded-full bg-white/5 border border-white/10 text-muted-foreground text-[10px] font-medium uppercase tracking-wider">
+                                    {resourceReqs.filter((r: Requirement) => !r.done).length > 0 ? (
+                                        resourceReqs.filter((r: Requirement) => !r.done).map((req: Requirement, i: number) => (
+                                            <div key={i} className="py-1.5 px-3 rounded-full bg-foreground/5 border border-foreground/10 text-muted-foreground text-[10px] font-medium uppercase tracking-wider">
                                                 {req.text}
                                             </div>
                                         ))
@@ -242,13 +239,13 @@ export default function PublicProjectView() {
                             
                             {/* Available */}
                             <div className="flex flex-col gap-4">
-                                <div className="flex items-center gap-2 border-b border-white/5 pb-2">
+                                <div className="flex items-center gap-2 border-b border-foreground/5 pb-2">
                                     <Box className="h-4 w-4 text-purple-400" />
                                     <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground/50">Resources Available</h3>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
-                                    {resourceReqs.filter((r: any) => r.done).length > 0 ? (
-                                        resourceReqs.filter((r: any) => r.done).map((req: any, i: number) => (
+                                    {resourceReqs.filter((r: Requirement) => r.done).length > 0 ? (
+                                        resourceReqs.filter((r: Requirement) => r.done).map((req: Requirement, i: number) => (
                                             <div key={i} className="py-1.5 px-3 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-100 text-[10px] font-medium uppercase tracking-wider">
                                                 {req.text}
                                             </div>
@@ -274,7 +271,7 @@ export default function PublicProjectView() {
                                 const isVideo = asset.mime_type?.startsWith("video/");
                                 const isLink = asset.type === "link";
                                 return (
-                                <div key={asset.id} className="group relative aspect-square bg-[#0a0a0a] rounded-xl border border-border/50 overflow-hidden">
+                                <div key={asset.id} className="group relative aspect-square bg-background rounded-xl border border-border/50 overflow-hidden">
                                      {isImage ? (
                                          <img src={asset.url} alt={asset.title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
                                      ) : isVideo ? (
@@ -282,7 +279,7 @@ export default function PublicProjectView() {
                                      ) : isLink ? (
                                          <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-secondary/30 text-blue-400">
                                              <FileText className="h-8 w-8 mb-3" />
-                                             <span className="text-[10px] text-center truncate w-full px-2 text-white/80">{asset.title}</span>
+                                             <span className="text-[10px] text-center truncate w-full px-2 text-foreground/80">{asset.title}</span>
                                          </div>
                                      ) : (
                                          <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-secondary/30">
@@ -297,11 +294,11 @@ export default function PublicProjectView() {
                                             href={asset.url} 
                                             target="_blank" 
                                             rel="noopener noreferrer"
-                                            className="h-10 w-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white hover:text-black transition-colors"
+                                            className="h-10 w-10 bg-foreground/10 rounded-full flex items-center justify-center hover:bg-foreground hover:text-background transition-colors"
                                          >
                                              <Download className="h-4 w-4" />
                                          </a>
-                                         <span className="text-[10px] text-white/80 mt-3 truncate w-full text-center font-medium px-2">{asset.title}</span>
+                                         <span className="text-[10px] text-foreground/80 mt-3 truncate w-full text-center font-medium px-2">{asset.title}</span>
                                      </div>
                                 </div>
                             )})}

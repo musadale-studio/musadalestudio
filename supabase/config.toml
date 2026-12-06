@@ -1,1 +1,45 @@
+# Supabase CLI config — used only by the LOCAL stack (npm run db:start).
+# The live project is configured in the Supabase dashboard.
 project_id = "kjpgcagmnjvsoqxzzdhv"
+
+[api]
+port = 54321
+
+[db]
+port = 54322
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[studio]
+port = 54323
+
+[auth]
+site_url = "http://localhost:8080"
+additional_redirect_urls = ["http://localhost:8080", "http://localhost:8081"]
+
+[auth.email]
+enabled = true
+enable_confirmations = false
+
+# Admin panel MFA (see supabase/migrations/20261202000000_admin_mfa.sql).
+# Live project: enable the same in Dashboard -> Authentication -> Multi-Factor.
+[auth.mfa]
+max_enrolled_factors = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.mfa.web_authn]
+enroll_enabled = true
+verify_enabled = true
+
+# Passkey "relying party" = the site the passkeys belong to. Passkeys only work
+# on these exact origins. Live project: set the same in the dashboard with the
+# production domain (rp_id = the bare domain, rp_origins = https://<domain>).
+[auth.webauthn]
+rp_display_name = "mesh.muses"
+rp_id = "localhost"
+rp_origins = ["http://localhost:8080", "http://localhost:8081"]

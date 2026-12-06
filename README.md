@@ -1,73 +1,77 @@
-# Welcome to your Lovable project
+# mesh.muses (Musadale Studio)
 
-## Project info
+A studio for creative projects: muses create projects, group them into clusters,
+brainstorm, list crew/resource needs, upload assets and put projects "out for call"
+to find collaborators.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Stack
 
-## How can I edit this code?
+- Vite + React 18 + TypeScript
+- Tailwind CSS + shadcn/ui (Radix) components in `src/components/ui`
+- Supabase: auth, Postgres (RLS), storage, realtime
+- Deployed as a SPA (Vercel / Netlify rewrites to `index.html`)
 
-There are several ways of editing your application.
-
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+## Getting started
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+npm install
+cp .env.example .env.local   # optional; falls back to the project's public Supabase URL/key
+npm run dev                  # http://localhost:8080
 ```
 
-**Edit a file directly in GitHub**
+| Script              | What it does                     |
+| ------------------- | -------------------------------- |
+| `npm run dev`       | Dev server                       |
+| `npm run build`     | Production build to `dist/`      |
+| `npm run typecheck` | TypeScript check (no emit)       |
+| `npm run lint`      | ESLint                           |
+| `npm test`          | Vitest unit tests                |
+| `npm run test:security` | Security regression checks (local DB only) |
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## Local database & test accounts
 
-**Use GitHub Codespaces**
+Test against a local Supabase stack (needs Docker Desktop), never the live project:
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+```sh
+npm run db:start    # local Supabase + migrations + seed (dummy accounts), writes .env.localdb
+npm run dev:local   # site against the local database
+npm run db:reset    # fresh local DB
+```
 
-## What technologies are used for this project?
+Test accounts and the smoke-test checklist: `CLAUDE-REF/test-accounts.md`.
 
-This project is built with:
+## Project layout
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+```
+src/
+  pages/                 Route screens (see src/App.tsx for the route table)
+  components/
+    layout/              TopNav, MobileNav, MainLayout, ThemeToggle
+    modals/              Global modals (login, settings, clusters, command palette)
+    project/             Project editor tabs, cards, crop + asset upload
+    search/              Muse search UIs
+    shared/              RichTextEditor, EmptyGridPlaceholder
+    ui/                  shadcn/ui primitives (add more with `npx shadcn@latest add <name>`)
+  contexts/              AppContext (auth + UI state), ProfileContext
+  hooks/                 useAuth, useCMS, useMuseSearch, useClickOutside, useRequireAuthNavigate
+  lib/
+    projects.ts          Project types, status rules, shared queries  <- single source of truth
+    storage.ts           Supabase storage upload helpers
+  integrations/supabase  Client + Database types
+supabase/
+  migrations/            Timestamped migrations ONLY
+  legacy-sql/            Old ad-hoc scripts kept for history — do not re-run
+docs/legacy/             Old setup/troubleshooting notes
+CLAUDE-REF/              Working notes / audit log (repo-clean.md)
+```
 
-## How can I deploy this project?
+## Conventions
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+- Project status rules (which Workshelf tab, public vs private) live in
+  `src/lib/projects.ts`. Don't re-implement them in components.
+- Images go to Supabase storage (`uploadToBucket`); store only URLs in the DB.
+- Toasts: `import { toast } from "sonner"`.
+- Theme: `next-themes` (`useTheme()`); `:root` is dark, `.light` overrides.
+- Database changes: add a new timestamped file in `supabase/migrations/`.
+- After schema changes regenerate types:
+  `npx supabase gen types typescript --project-id kjpgcagmnjvsoqxzzdhv > src/integrations/supabase/types.ts`

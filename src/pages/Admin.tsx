@@ -1,129 +1,46 @@
-import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Lock, Database, Activity, LayoutDashboard, Settings, BarChart3, Palette, Plus, ChevronLeft, Save, Trash2, Edit2, LogOut, ImagePlus, X, AlignLeft, AlignCenter, AlignRight } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LayoutDashboard, Settings, BarChart3, Palette, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-import { RichTextEditor } from "@/components/shared/RichTextEditor";
+import { AdminUnlock } from "@/components/admin/AdminUnlock";
+import { AdminSecurity } from "@/components/admin/AdminSecurity";
+import { getAdminGateState, type AdminGateState } from "@/lib/adminMfa";
 
 type AdminTab = "edit-view" | "database-metrics" | "color-theme" | "settings";
 
-interface WebsitePage {
-    id: string;
-    slug: string;
-    name: string;
-}
-
-interface WebsiteSection {
-    id: string;
-    page_id: string;
-    title: string;
-    content: string;
-    image_urls: string[];
-    alignment: 'left' | 'center' | 'right';
-    order_index: number;
-}
-
 export default function Admin() {
     const navigate = useNavigate();
-    const [isAuthenticated, setIsAuthenticated] = useState(false);
-    const [password, setPassword] = useState("");
-    const [supabaseStatus, setSupabaseStatus] = useState<"connecting" | "connected" | "error">("connecting");
     const [activeTab, setActiveTab] = useState<AdminTab>("edit-view");
-    const [isValidating, setIsValidating] = useState(false);
-    const [userEmail, setUserEmail] = useState<string | null>(null);
-    const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+    const [gate, setGate] = useState<AdminGateState | null>(null);
 
-    // CMS State
-    // CMS State has been cleared as per instructions
-    const [dbStatus, setDbStatus] = useState<{ pagesTable: boolean; sectionsTable: boolean; hasImageUrls: boolean; hasAlignment: boolean }>({
-        pagesTable: true,
-        sectionsTable: true,
-        hasImageUrls: true,
-        hasAlignment: true
-    });
-
-    const ADMIN_EMAIL = "srijaa.raani@gmail.com";
-
-    // Check if user is authenticated and has admin email
-    useEffect(() => {
-        const checkAdminAccess = async () => {
-            try {
-                const { data: { session } } = await supabase.auth.getSession();
-
-                if (!session) {
-                    // Not logged in at all - redirect to home with message
-                    toast.error("Please log in first");
-                    navigate("/");
-                    return;
-                }
-
-                const email = session.user.email;
-                setUserEmail(email || null);
-
-                // Check if user has admin email
-                if (email !== ADMIN_EMAIL) {
-                    // Wrong user - redirect to 404
-                    toast.error("Access denied");
-                    navigate("/404");
-                    return;
-                }
-
-                setIsCheckingAuth(false);
-            } catch (error) {
-                console.error("Error checking admin access:", error);
-                navigate("/home");
-            }
-        };
-
-        checkAdminAccess();
-    }, [navigate]);
-
-    const handleLogin = async (e: React.FormEvent) => {
-        e.preventDefault();
-
-        if (!password) {
-            toast.error("Please enter the admin password");
-            return;
-        }
-
-        setIsValidating(true);
-
+    // Access = an admin account (profiles.is_admin) AND a session verified with a
+    // passkey / authenticator app (aal2). The database enforces the same rule in
+    // public.is_admin() for every admin-only write; this page only drives the UI.
+    const refreshGate = useCallback(async () => {
         try {
-            // Call Supabase RPC function to validate password
-            const { data, error } = await supabase.rpc('verify_admin_password', {
-                user_email: userEmail,
-                plain_password: password
-            });
-
-            if (error) {
-                console.error("RPC error:", error);
-                toast.error("Authentication failed. Please try again.");
-                setIsValidating(false);
-                return;
-            }
-
-            if (data === true) {
-                setIsAuthenticated(true);
-                toast.success("Welcome back, Admin");
-                setSupabaseStatus("connected");
-            } else {
-                toast.error("Invalid admin password");
-                setPassword("");
-            }
+            setGate(await getAdminGateState());
         } catch (error) {
-            console.error("Error validating admin password:", error);
-            toast.error("Authentication error. Please try again.");
-        } finally {
-            setIsValidating(false);
+            console.error("Error checking admin access:", error);
+            setGate({ kind: "not-admin" });
         }
-    };
+    }, []);
 
-    // Show loading while checking auth
-    if (isCheckingAuth) {
+    useEffect(() => {
+        refreshGate();
+    }, [refreshGate]);
+
+    useEffect(() => {
+        if (gate?.kind === "signed-out") {
+            toast.error("Please log in first");
+            navigate("/");
+        } else if (gate?.kind === "not-admin") {
+            navigate("/404");
+        }
+    }, [gate, navigate]);
+
+    if (!gate || gate.kind === "signed-out" || gate.kind === "not-admin") {
         return (
             <div className="min-h-screen flex items-center justify-center bg-background p-4">
                 <Card className="w-full max-w-md border-border/50 bg-background/95 backdrop-blur">
@@ -135,35 +52,12 @@ export default function Admin() {
         );
     }
 
-    if (!isAuthenticated) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-background p-4">
-                <Card className="w-full max-w-md border-border/50 bg-background/95 backdrop-blur">
-                    <CardHeader className="text-center space-y-2">
-                        <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-2">
-                            <Lock className="h-6 w-6 text-primary" />
-                        </div>
-                        <CardTitle className="text-2xl">Admin Access</CardTitle>
-                        <CardDescription>Enter admin password to continue</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={handleLogin} className="space-y-4">
-                            <Input
-                                type="password"
-                                placeholder="Admin Password"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                className="bg-secondary/50"
-                                disabled={isValidating}
-                            />
-                            <Button type="submit" className="w-full" disabled={isValidating}>
-                                {isValidating ? "Validating..." : "Enter Dashboard"}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-            </div>
-        );
+    if (gate.kind === "needs-enrollment") {
+        return <AdminUnlock mode="enroll" onUnlocked={refreshGate} />;
+    }
+
+    if (gate.kind === "needs-verification") {
+        return <AdminUnlock mode="verify" factors={gate.factors} onUnlocked={refreshGate} />;
     }
 
     return (
@@ -227,10 +121,14 @@ export default function Admin() {
                             <h2 className="text-3xl font-bold tracking-tight">
                                 {activeTab === 'edit-view' && "Edit View"}
                                 {activeTab === 'database-metrics' && "Database Metrics"}
+                                {activeTab === 'color-theme' && "Color Theme"}
+                                {activeTab === 'settings' && "Settings"}
                             </h2>
                             <p className="text-muted-foreground mt-1">
                                 {activeTab === 'edit-view' && "Manage and edit website content hierarchy."}
                                 {activeTab === 'database-metrics' && "Platform performance insights and metrics."}
+                                {activeTab === 'color-theme' && "Coming soon."}
+                                {activeTab === 'settings' && "Security for the admin panel."}
                             </p>
                         </div>
                     </header>
@@ -243,6 +141,8 @@ export default function Admin() {
                             </div>
                         </div>
                     )}
+
+                    {activeTab === 'settings' && <AdminSecurity factors={gate.factors} onChanged={refreshGate} />}
 
                     {activeTab === 'database-metrics' && (
                         <div className="space-y-6">

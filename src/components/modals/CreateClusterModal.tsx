@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from "react";
-import { Lock, Globe, Image, Square, CheckSquare, ChevronDown, Search, X } from "lucide-react";
+import { Image, Square, CheckSquare, ChevronDown, Search, X } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { findDuplicateProjectTitle, statusFilterForTab } from "@/lib/projects";
+import { uploadToBucket } from "@/lib/storage";
 import {
   Dialog,
   DialogContent,
@@ -17,11 +18,18 @@ import {
 } from "@/components/ui/dialog";
 
 export function CreateClusterModal() {
-  const { isCreateClusterModalOpen, setIsCreateClusterModalOpen, activeWorkshelfTab, editingCluster, setEditingCluster } = useApp();
+  const {
+    isCreateClusterModalOpen,
+    setIsCreateClusterModalOpen,
+    activeWorkshelfTab,
+    editingCluster,
+    setEditingCluster,
+    refreshProjects,
+  } = useApp();
 
   useEffect(() => {
     if (isCreateClusterModalOpen) {
-      setIsPrivate(activeWorkshelfTab === "work-in-progress" || activeWorkshelfTab === "all");
+      setIsPrivate(activeWorkshelfTab !== "my-projects");
     }
   }, [isCreateClusterModalOpen, activeWorkshelfTab]);
 
@@ -46,14 +54,14 @@ export function CreateClusterModal() {
        setThumbnail("");
        setIsPrivate(false);
        setSelectedProjects([]);
-       if (setEditingCluster) setEditingCluster(null);
+       setEditingCluster(null);
     }
   }, [editingCluster, isCreateClusterModalOpen]);
   const [name, setName] = useState("");
   const [thumbnail, setThumbnail] = useState("");
   const [isPrivate, setIsPrivate] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [projects, setProjects] = useState<any[]>([]);
+  const [projects, setProjects] = useState<{ id: string; title: string }[]>([]);
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
     const [isOpen, setIsOpen] = useState(false);
@@ -69,23 +77,10 @@ export function CreateClusterModal() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
 
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${Date.now()}.${fileExt}`;
-      const filePath = `cluster_covers/${fileName}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('project-assets')
-        .upload(filePath, file, { upsert: true });
-
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('project-assets')
-        .getPublicUrl(filePath);
-
+      const { publicUrl } = await uploadToBucket("project-assets", `cluster_covers/${user.id}`, file);
       setThumbnail(publicUrl);
       toast.success("Cover image uploaded!");
-    } catch (error: any) {
+    } catch (error) {
       toast.error(error.message || "Failed to upload image");
       console.error(error);
     } finally {
@@ -109,10 +104,8 @@ export function CreateClusterModal() {
         query = query.is('parent_id', null);
       }
 
-      if (activeWorkshelfTab === "my-projects") {
-        query = query.or('status.eq.ongoing,status.eq.completed');
-      } else if (activeWorkshelfTab === "work-in-progress") {
-        query = query.or('status.eq.planning,status.is.null');
+      if (activeWorkshelfTab !== "recycle-bin") {
+        query = query.or(statusFilterForTab(activeWorkshelfTab));
       }
 
       const { data } = await query;
@@ -139,22 +132,7 @@ export function CreateClusterModal() {
           return;
         }
 
-        let checkQuery = supabase
-          .from('projects')
-          .select('id')
-          .ilike('title', name.trim())
-          .eq('user_id', user.id)
-          .is('deleted_at', null);
-
-        if (editingCluster) {
-          checkQuery = checkQuery.neq('id', editingCluster.id);
-        }
-
-        const { data: existingCluster, error: checkErr } = await checkQuery.maybeSingle();
-
-        if (checkErr) throw checkErr;
-
-        if (existingCluster) {
+        if (await findDuplicateProjectTitle(user.id, name, editingCluster?.id)) {
           toast.error("A cluster with this name already exists.");
           setIsSaving(false);
           return;
@@ -217,11 +195,8 @@ export function CreateClusterModal() {
         setThumbnail("");
         setIsPrivate(false);
         
-        setTimeout(() => {
-          const tabParam = activeWorkshelfTab ? `?tab=${activeWorkshelfTab}` : "";
-          window.location.href = `${window.location.pathname}${tabParam}`;
-        }, 500);
-      } catch (error: any) {
+        refreshProjects();
+      } catch (error) {
         toast.error(error.message || "Failed to create cluster");
         console.error(error);
       } finally {
@@ -319,7 +294,7 @@ export function CreateClusterModal() {
                     onClick={() => setIsOpen(!isOpen)}
                     className="w-full border border-border rounded-xl p-3 bg-secondary/30 flex items-center justify-between text-left h-12"
                   >
-                    <span className="text-sm text-white">
+                    <span className="text-sm text-foreground">
                       {selectedProjects.length === 0 
                         ? "Select projects to group..." 
                         : `${selectedProjects.length} project(s) selected`}
@@ -334,7 +309,7 @@ export function CreateClusterModal() {
                         const p = projects.find(item => item.id === id);
                         if (!p) return null;
                         return (
-                          <div key={id} className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-full px-2 py-0.5 text-[10px] text-white">
+                          <div key={id} className="flex items-center gap-1 bg-foreground/5 border border-foreground/10 rounded-full px-2 py-0.5 text-[10px] text-foreground">
                             <span>{p.title}</span>
                             <button 
                               type="button" 
@@ -342,7 +317,7 @@ export function CreateClusterModal() {
                                 e.stopPropagation();
                                 setSelectedProjects(prev => prev.filter(i => i !== id));
                               }}
-                              className="text-muted-foreground hover:text-white"
+                              className="text-muted-foreground hover:text-foreground"
                             >
                               <X className="h-3 w-3" />
                             </button>
@@ -356,16 +331,16 @@ export function CreateClusterModal() {
 
               {/* Column 2: Searchable Drawer sidebar */}
               {isOpen && (
-                <div className="border-t md:border-t-0 md:border-l border-white/10 pt-4 md:pt-0 md:pl-6 space-y-4 flex flex-col h-full">
-                  <Label className="text-sm font-semibold text-white">Choose projects</Label>
-                  <div className="relative flex items-center border border-white/10 rounded-lg bg-white/5 h-10 px-3">
+                <div className="border-t md:border-t-0 md:border-l border-foreground/10 pt-4 md:pt-0 md:pl-6 space-y-4 flex flex-col h-full">
+                  <Label className="text-sm font-semibold text-foreground">Choose projects</Label>
+                  <div className="relative flex items-center border border-foreground/10 rounded-lg bg-foreground/5 h-10 px-3">
                     <Search className="h-4 w-4 text-muted-foreground mr-2" />
                     <input
                       type="text"
                       placeholder="Search projects..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      className="bg-transparent text-sm text-white placeholder:text-muted-foreground/50 outline-none flex-1"
+                      className="bg-transparent text-sm text-foreground placeholder:text-muted-foreground/50 outline-none flex-1"
                     />
                   </div>
 
@@ -376,7 +351,7 @@ export function CreateClusterModal() {
                       filteredProjects.map(p => (
                         <div 
                           key={p.id} 
-                          className="group flex items-center gap-2 py-1.5 px-2 rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+                          className="group flex items-center gap-2 py-1.5 px-2 rounded-lg hover:bg-foreground/5 transition-colors cursor-pointer"
                           onClick={() => {
                             if (selectedProjects.includes(p.id)) {
                               setSelectedProjects(prev => prev.filter(id => id !== p.id));
@@ -385,14 +360,14 @@ export function CreateClusterModal() {
                             }
                           }}
                         >
-                          <div className="shrink-0 text-muted-foreground group-hover:text-white transition-colors">
+                          <div className="shrink-0 text-muted-foreground group-hover:text-foreground transition-colors">
                             {selectedProjects.includes(p.id) ? (
-                              <CheckSquare className="h-4 w-4 text-white" />
+                              <CheckSquare className="h-4 w-4 text-foreground" />
                             ) : (
                               <Square className="h-4 w-4" />
                             )}
                           </div>
-                          <span className="text-sm text-white flex-1">{p.title}</span>
+                          <span className="text-sm text-foreground flex-1">{p.title}</span>
                         </div>
                       ))
                     )}
