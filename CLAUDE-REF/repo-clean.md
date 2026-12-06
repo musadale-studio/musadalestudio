@@ -348,3 +348,13 @@ Audit date: 2026-11-30 (branch `repo-clean`).
   - Added CLAUDE-REF/live-rollout.md: plain-language migration table + live
     steps (backup, read-only check query, enable MFA, apply 4 migrations in
     order, deploy code together, set is_admin, enroll passkey, recovery SQL).
+- 2026-12-06: Pushed repo-clean (f2d833b) to GitHub; main/live untouched. Supabase
+  connector only sees the user's portfolio projects, not kjpgcagmnjvsoqxzzdhv.
+- 2026-12-06: Built `supabase/live/apply-to-live.sql` (npm run build:live-sql) for the
+  user to paste in the SQL Editor: pre-drops ALL old rules on projects /
+  project_members / project_assets / website_* and the two app storage buckets (live
+  rule names are unknown), applies the 4 migrations, recreates insert/delete/read
+  rules, one transaction, ends with a report. Verified on a live-like local DB
+  (only old migrations + legacy "anyone" rules from fix_cms_permissions.sql + a
+  permissive select/update on projects): run twice -> identical report; projects
+  ends with exactly 4 rules; then seed + test:security 32/32.

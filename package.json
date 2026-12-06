@@ -16,7 +16,8 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "dev:local": "vite --mode localdb",
-    "test:security": "node scripts/security-check.mjs"
+    "test:security": "node scripts/security-check.mjs",
+    "build:live-sql": "node scripts/build-live-sql.cjs"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.14",

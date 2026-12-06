@@ -60,8 +60,13 @@ order by 1, 2, 3;
   plan yet, the authenticator-app option works the same way and passkeys can be
   switched on later with no code change.
 
-**3. Apply the four migrations, in order** (SQL Editor: open each file, paste,
-run): `schema_gaps` → `security_hardening` → `review_fixes` → `admin_mfa`.
+**3. Apply the migrations: ONE file.** Paste all of `supabase/live/apply-to-live.sql`
+into the SQL Editor and Run. It bundles the 4 migrations in order, first removes
+whatever old access rules exist (whatever their names), then recreates the full
+correct set, all in one transaction (all-or-nothing), and ends with a short report.
+Safe to run twice. Regenerate it after any migration change: `npm run build:live-sql`.
+Tested 2026-12-06 on a live-like local DB (old migrations + legacy permissive rules):
+all holes removed, idempotent, `test:security` 32/32 afterwards.
 
 **4. Deploy the new site code at the same time** (merge `repo-clean`, let
 Vercel deploy). Old code and new database (or the reverse) don't fit together:
