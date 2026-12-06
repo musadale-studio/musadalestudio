@@ -5,7 +5,7 @@ what the project is, how it's built, how we work, and exactly where we left off.
 Keep it current: update "Current state" and "Next up" at the end of every work
 session, and add anything a fresh Claude would otherwise have to rediscover.
 
-Last updated: 2026-12-01
+Last updated: 2026-12-06
 
 ---
 
@@ -152,7 +152,9 @@ npm run test:security                     security regression (local stack must 
 
 ## 9. Current state (update me)
 
-- Branch `repo-clean`, **everything staged, NOT committed**.
+- Branch `repo-clean` committed (f2d833b) and pushed to origin 2026-12-06; not merged to main.
+- Supabase connector (claude.ai) currently sees only the user's portfolio projects, NOT
+  kjpgcagmnjvsoqxzzdhv; it must be reconnected to the Musadale org before live DB work.
 - Checks (2026-12-01): typecheck ✅ · unit tests 20/20 ✅ · build ✅ ·
   lint 0 errors / 14 warnings · `test:security` 32/32 ✅ (mutation-tested).
 - Admin auth replaced: passkey / authenticator-app MFA, server-enforced (aal2);
@@ -163,7 +165,7 @@ npm run test:security                     security regression (local stack must 
 
 ## 10. Next up (update me)
 
-1. User: commit `repo-clean` (then PR to main).
+1. Open PR repo-clean -> main (after live DB is migrated, merge = deploy).
 2. User: run the read-only check in live-rollout.md step 1 and share the output,
    so Claude can confirm the 4 migrations fit live before applying them.
 3. User: live rollout (enable MFA in dashboard, apply migrations, deploy, set
