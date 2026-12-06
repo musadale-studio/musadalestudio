@@ -358,3 +358,13 @@ Audit date: 2026-11-30 (branch `repo-clean`).
   (only old migrations + legacy "anyone" rules from fix_cms_permissions.sql + a
   permissive select/update on projects): run twice -> identical report; projects
   ends with exactly 4 rules; then seed + test:security 32/32.
+- 2026-12-06: LIVE RUN #1 of apply-to-live.sql FAILED (nothing changed, it is one
+  transaction): `42P13 cannot change name of input parameter "pid"`. Live already
+  has `is_project_member(pid uuid)`, which isn't in any repo SQL, so live was hand-edited
+  beyond legacy-sql. Fix: step 1b drops old versions of the helper functions
+  the file re-creates (is_project_owner/member/public, can_upload_project_asset,
+  verify_admin_password; non-boolean is_admin/is_admin_account), without CASCADE,
+  after old rules are dropped. Retested on a live-like DB that also had
+  is_project_member(pid)/is_project_owner(pid) used by rules plus a renamed
+  verify_admin_password: runs twice OK, security 32/32. Lesson: live has unknown
+  objects; prefer the read-only inspection (or connector access) before live SQL.

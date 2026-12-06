@@ -49,6 +49,46 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------
+-- 1b. Remove older versions of the helper functions this file re-creates.
+--     A hand-built database may already have them with different input names
+--     (e.g. is_project_member(pid uuid)), which CREATE OR REPLACE can't change.
+--     No CASCADE: if something else still depends on one, this stops with an
+--     error and nothing is changed.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  f record;
+begin
+  for f in
+    select p.oid::regprocedure as signature
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in (
+         'is_project_owner', 'is_project_member', 'is_project_public',
+         'can_upload_project_asset', 'verify_admin_password'
+       )
+  loop
+    execute format('drop function if exists %s', f.signature);
+  end loop;
+
+  -- zero-argument admin checks: only replaced in place unless the old one
+  -- returns something other than boolean (CREATE OR REPLACE can't change that)
+  for f in
+    select p.oid::regprocedure as signature
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in ('is_admin', 'is_admin_account')
+       and p.pronargs = 0
+       and p.prorettype <> 'boolean'::regtype
+  loop
+    execute format('drop function if exists %s', f.signature);
+  end loop;
+end;
+$$;
+
 -- ===========================================================================
 -- 2. 20261129000000_schema_gaps.sql
 -- ===========================================================================
