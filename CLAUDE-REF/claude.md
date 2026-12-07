@@ -5,7 +5,7 @@ what the project is, how it's built, how we work, and exactly where we left off.
 Keep it current: update "Current state" and "Next up" at the end of every work
 session, and add anything a fresh Claude would otherwise have to rediscover.
 
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 
 ---
 
@@ -161,7 +161,12 @@ npm run test:security                     security regression (local stack must 
   old admin password table + function deleted. Verified locally: enroll, unlock,
   wrong code, add/remove backup factor, visitor 404. Real passkey tap = user's device.
 - Local DB freshly reset to the seed (clean dummy data, no MFA factors).
-- Live: nothing applied yet. See CLAUDE-REF/live-rollout.md.
+- Live (2026-12-07): the 4 migrations ARE applied (verified read-only). Pending: user runs
+  the final cleanup + admin flag in the SQL Editor (migration 20261207000000_live_cleanup
+  + is_admin for the owner account). Live MFA = TOTP only (no passkeys offered).
+- Live DB access for Claude = Supabase dashboard in the browser pane (user signed in).
+  READ via the SQL Editor is fine; WRITES to live are blocked by the permission
+  classifier, so put the SQL in the editor and let the user click Run.
 
 ## 10. Next up (update me)
 

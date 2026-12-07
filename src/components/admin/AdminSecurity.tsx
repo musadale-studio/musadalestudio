@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TotpEnrollment } from "./TotpEnrollment";
-import { factorLabel, passkeySupported, registerPasskey, removeFactor, type AdminFactor } from "@/lib/adminMfa";
+import { describeMfaError, factorLabel, passkeySupported, registerPasskey, removeFactor, type AdminFactor } from "@/lib/adminMfa";
 
 /** Settings → Security: see, add and remove the factors that unlock /admin. */
 export function AdminSecurity({ factors, onChanged }: { factors: AdminFactor[]; onChanged: () => void }) {
@@ -18,7 +18,7 @@ export function AdminSecurity({ factors, onChanged }: { factors: AdminFactor[]; 
       toast.success("Passkey added");
       onChanged();
     } catch (err) {
-      toast.error("Could not add passkey", { description: (err as Error).message });
+      toast.error("Could not add passkey", { description: describeMfaError(err) });
     } finally {
       setBusy(null);
     }

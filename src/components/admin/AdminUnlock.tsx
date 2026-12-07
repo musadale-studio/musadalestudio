@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TotpEnrollment } from "./TotpEnrollment";
 import {
+  describeMfaError,
   factorLabel,
   passkeySupported,
   registerPasskey,
@@ -34,9 +35,7 @@ export function AdminUnlock(props: Props) {
       toast.success(success);
       props.onUnlocked();
     } catch (err) {
-      const message = (err as Error).message || "Something went wrong";
-      // The browser throws NotAllowedError when the passkey prompt is dismissed.
-      toast.error(/NotAllowed|cancel|abort/i.test(message) ? "Passkey prompt was cancelled" : message);
+      toast.error(describeMfaError(err));
     } finally {
       setBusy(null);
     }

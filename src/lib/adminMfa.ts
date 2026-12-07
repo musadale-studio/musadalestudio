@@ -119,5 +119,16 @@ export async function removeFactor(factorId: string): Promise<void> {
   if (error) throw error;
 }
 
+/** Turns MFA errors into plain messages (e.g. passkeys switched off on the server). */
+export function describeMfaError(err: unknown): string {
+  const e = err as { message?: string; code?: string };
+  const text = `${e?.code ?? ""} ${e?.message ?? ""}`;
+  if (/webauthn|passkey/i.test(text) && /not.?enabled|disabled|unsupported/i.test(text)) {
+    return "Passkeys aren't switched on for this site yet. Use an authenticator app instead.";
+  }
+  if (/NotAllowed|cancel|abort/i.test(text)) return "Passkey prompt was cancelled";
+  return e?.message || "Something went wrong";
+}
+
 export const factorLabel = (f: AdminFactor) =>
   `${f.friendly_name || (f.factor_type === "webauthn" ? "Passkey" : "Authenticator app")}`;

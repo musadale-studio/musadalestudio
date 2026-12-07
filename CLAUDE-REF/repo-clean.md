@@ -368,3 +368,23 @@ Audit date: 2026-11-30 (branch `repo-clean`).
   is_project_member(pid)/is_project_owner(pid) used by rules plus a renamed
   verify_admin_password: runs twice OK, security 32/32. Lesson: live has unknown
   objects; prefer the read-only inspection (or connector access) before live SQL.
+- 2026-12-07: LIVE INSPECTED (read-only, dashboard SQL Editor in the browser pane;
+  the claude.ai Supabase connector reaches a different account). Findings:
+  - All 4 migrations ARE applied on live (the user's re-run of the fixed file worked):
+    new rules on projects / project_members / project_assets / website_* / storage,
+    is_admin() requires aal2, is_admin_account() exists, admin_credentials and
+    verify_admin_password are gone, guard triggers installed. No migrations table
+    (everything was run by hand in the SQL editor). 0 MFA factors, no admin yet.
+  - NEW: 4 hand-made tables NOT in the repo or code (calls, gallery, my_workshelf,
+    saved), empty, each with "Allow all operations" USING(true)/CHECK(true), so anyone
+    with the anon key could read/write them. Fix: migration
+    20261207000000_live_cleanup.sql drops those rules (RLS stays on, tables kept) and
+    pins search_path on older functions (advisor "Function Search Path Mutable").
+  - Security Advisor: 0 errors, 45 warnings (the list is virtualized; the visible
+    ones were search_path warnings).
+  - Live MFA settings: TOTP enabled; no WebAuthn/passkey option shown for this
+    project, so live admin unlock = authenticator app. AdminUnlock/AdminSecurity now
+    show a plain message if passkeys are off server-side (describeMfaError, tested).
+  - Writing to live from Claude is blocked by the permission classifier: the cleanup
+    plus the admin flag for the owner's account were put in the live SQL Editor for
+    the USER to review and Run. Never write personal emails into repo files.
