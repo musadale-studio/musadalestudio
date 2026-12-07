@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { motion } from "framer-motion";
@@ -20,21 +21,6 @@ export default function PublicProjectView() {
     const [assets, setAssets] = useState<Tables<"project_assets">[]>([]);
     const [loading, setLoading] = useState(true);
     const isOwnerRef = useRef(false);
-
-    useEffect(() => {
-        if (!id) return;
-        loadProject();
-
-        // Owner only: follow unsaved changes from the editor tab in real time.
-        const handleStorage = (e: StorageEvent) => {
-            if (e.key !== previewKey(id) || !isOwnerRef.current) return;
-            const fields = readPreview(id, e.newValue);
-            if (fields) setProject((prev) => (prev ? { ...prev, ...fields } : prev));
-        };
-
-        window.addEventListener('storage', handleStorage);
-        return () => window.removeEventListener('storage', handleStorage);
-    }, [id]);
 
     const loadProject = async () => {
         setLoading(true);
@@ -68,10 +54,27 @@ export default function PublicProjectView() {
 
         } catch (error) {
             console.error("Error loading project:", error);
+            navigate("/404"); // bad or inaccessible id: show not-found instead of a blank page
         } finally {
             setLoading(false);
         }
     };
+
+    const loadProjectLatest = useLatestCallback(loadProject);
+    useEffect(() => {
+        if (!id) return;
+        loadProjectLatest();
+
+        // Owner only: follow unsaved changes from the editor tab in real time.
+        const handleStorage = (e: StorageEvent) => {
+            if (e.key !== previewKey(id) || !isOwnerRef.current) return;
+            const fields = readPreview(id, e.newValue);
+            if (fields) setProject((prev) => (prev ? { ...prev, ...fields } : prev));
+        };
+
+        window.addEventListener('storage', handleStorage);
+        return () => window.removeEventListener('storage', handleStorage);
+    }, [id, loadProjectLatest]);
 
     if (loading) {
         return <div className="p-10 text-center text-muted-foreground animate-pulse mt-20">Loading project...</div>;

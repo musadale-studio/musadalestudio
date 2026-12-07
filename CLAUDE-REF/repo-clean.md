@@ -393,3 +393,24 @@ Audit date: 2026-11-30 (branch `repo-clean`).
   absent, is_admin requires aal2. Still without search_path on live:
   handle_new_user, search_users_by_muse_name (older live versions; SECURITY DEFINER),
   to pin next. repo-clean fast-forwarded into main and pushed (86f57e4) = deploy.
+- 2026-12-07: FINAL CODE-CLEANUP PASS (branch repo-clean).
+  - Lint: 14 warnings -> 0. New hook src/hooks/useLatestCallback.ts (stable function
+    that calls the latest version) for "load data" functions used in effects
+    (Profile, Calls, PublicProjectView, ProfileContext, ProjectEditor baseline).
+    ProjectEditor reads projectId via a ref in the fetch effect. Real missing deps
+    added in CreateClusterModal (editingCluster, setEditingCluster) and ProjectCard
+    (project.parent_id). eslint react-refresh allowExportNames for useApp,
+    useProfile, buttonVariants, toast. OPEN-8 DONE.
+  - Bundle: pages lazy-loaded (React.lazy + Suspense, PageLoading spinner; Home and
+    NotFound eager) + vendor chunks (react, supabase, motion). App chunk 981 kB ->
+    268 kB, no >500 kB warning; ProjectEditor is its own 93 kB chunk. OPEN-10 DONE.
+  - Workshelf now scrolls to the saved project: the #project-<id> hash is captured
+    on first render (the ?tab= sync was dropping it). Verified with 15+ projects.
+  - NEW + FIXED: /public/project/<invalid id> showed a blank page (uuid parse error
+    went to catch). Now redirects to /404.
+  - Migration 20261208000000_pin_function_search_path.sql: pins search_path on every
+    public function lacking one (live: handle_new_user, search_users_by_muse_name,
+    both SECURITY DEFINER). Applied locally; NOT yet on live (user Run needed).
+  - Verified: typecheck OK, lint 0/0, unit 23/23, build OK, test:security 32/32,
+    browser tour of every page (lazy chunks load), save -> scroll, admin page,
+    sign-out (local dummy accounts).

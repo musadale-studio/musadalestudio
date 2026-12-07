@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { Save, Eye } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
@@ -69,6 +70,8 @@ export default function ProjectEditor() {
     const { id: urlId, tab: urlTab } = useParams();
     const isNewRequest = urlId === "new";
     const [projectId, setProjectId] = useState<string | null>(isNewRequest ? null : (urlId || null));
+    const projectIdRef = useRef(projectId);
+    projectIdRef.current = projectId;
 
     // Sync activeTab with URL parameter
     useEffect(() => {
@@ -107,7 +110,7 @@ export default function ProjectEditor() {
             // Reset to default empty state if we're on /project/new
             // But only if we aren't already mid-session (checked via title/other fields if needed, 
             // but usually a direct navigation to /new should clear)
-            if (isNewRequest && projectId !== null) {
+            if (isNewRequest && projectIdRef.current !== null) {
                 setProjectId(null);
                 setProjectTitle("");
                 setBrief("");
@@ -186,7 +189,7 @@ export default function ProjectEditor() {
         };
 
         fetchProject();
-    }, [urlId, isNewRequest]);
+    }, [urlId, isNewRequest, navigate]);
 
     const handleSave = async () => {
         let savedId = projectId;
@@ -332,11 +335,12 @@ export default function ProjectEditor() {
     }, [projectId]);
 
     // Initialize baseline after fetch or for new project
+    const getCurrentDataLatest = useLatestCallback(getCurrentData);
     useEffect(() => {
         if (!isLoading) {
-            setLastSavedData(JSON.stringify(getCurrentData()));
+            setLastSavedData(JSON.stringify(getCurrentDataLatest()));
         }
-    }, [isLoading]);
+    }, [isLoading, getCurrentDataLatest]);
 
     // Browser-level alert (tab close/refresh)
     useEffect(() => {

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import { useApp } from "@/contexts/AppContext";
 import { TopNav } from "./TopNav";
@@ -7,6 +7,7 @@ import { LoginModal } from "@/components/modals/LoginModal";
 import { CreateClusterModal } from "@/components/modals/CreateClusterModal";
 import { SettingsModal } from "@/components/modals/SettingsModal";
 import { CommandPalette } from "@/components/modals/CommandPalette";
+import { PageLoading } from "@/components/shared/PageLoading";
 
 export function MainLayout() {
   const { setIsCommandPaletteOpen } = useApp();
@@ -29,7 +30,9 @@ export function MainLayout() {
       <TopNav />
 
       <main className="min-h-[calc(100vh-4rem)] pb-[5rem] md:pb-0 pt-[9.5rem] lg:pt-[11rem]">
-        <Outlet />
+        <Suspense fallback={<PageLoading />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <MobileNav />

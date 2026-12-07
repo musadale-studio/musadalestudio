@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { MapPin, ExternalLink, UserPlus, UserMinus, Edit, Lock } from "lucide-react";
@@ -32,10 +33,6 @@ export default function Profile() {
   const [isOwnProfile, setIsOwnProfile] = useState(false);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
-
-  useEffect(() => {
-    loadProfile();
-  }, [userId]);
 
   const loadProfile = async () => {
     try {
@@ -211,6 +208,11 @@ export default function Profile() {
       toast.error(error.message || "Failed to update follow status");
     }
   };
+
+  const loadProfileLatest = useLatestCallback(loadProfile);
+  useEffect(() => {
+    loadProfileLatest();
+  }, [userId, loadProfileLatest]);
 
   if (loading) {
     return (

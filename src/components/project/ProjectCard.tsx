@@ -132,7 +132,7 @@ export function ProjectCard({ project, index, isVisitor = false, onRefresh }: Pr
         };
 
         if (isMoveModalOpen) loadClusters();
-    }, [isMoveModalOpen, activeWorkshelfTab]);
+    }, [isMoveModalOpen, activeWorkshelfTab, project.parent_id]);
 
     const handleMove = async (clusterId: string) => {
         try {

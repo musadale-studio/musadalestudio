@@ -60,7 +60,7 @@ export default function Inbox() {
         setLoading(false);
     };
 
-    const handleMessageClick = (messageId: string) => {
+    const handleMessageClick = (_messageId: string) => {
         if (!user) {
             setIsLoginModalOpen(true);
             return;

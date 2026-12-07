@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useApp } from "./AppContext";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -75,12 +76,16 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         }
     };
 
+    const refreshProfile = useLatestCallback(fetchProfile);
+    const userId = user?.id;
+
+    // Only re-fetch when the signed-in user changes (not on every token refresh).
     useEffect(() => {
-        fetchProfile();
-    }, [user?.id]); // Only re-fetch when user ID changes
+        refreshProfile();
+    }, [userId, refreshProfile]);
 
     return (
-        <ProfileContext.Provider value={{ profile, loading, refreshProfile: fetchProfile }}>
+        <ProfileContext.Provider value={{ profile, loading, refreshProfile }}>
             {children}
         </ProfileContext.Provider>
     );

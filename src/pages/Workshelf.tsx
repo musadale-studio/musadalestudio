@@ -43,6 +43,10 @@ export default function Workshelf() {
     const navigate = useNavigate();
     const { setIsCreateClusterModalOpen, setActiveWorkshelfTab, projectsVersion } = useApp();
 
+    // "#project-<id>" from the editor's save redirect. Captured on first render,
+    // because syncing ?tab= below rewrites the URL and drops the hash.
+    const scrollTargetRef = useRef(window.location.hash.slice(1));
+
     useEffect(() => {
         if (activeTab) {
             setActiveWorkshelfTab(activeTab);
@@ -128,16 +132,15 @@ export default function Workshelf() {
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
+    // After the first load, scroll once to the project we arrived for (if any).
     useEffect(() => {
-        if (!isLoading && window.location.hash) {
-            const elementId = window.location.hash.substring(1);
-            setTimeout(() => {
-                const element = document.getElementById(elementId);
-                if (element) {
-                    element.scrollIntoView({ behavior: 'smooth' });
-                }
-            }, 600);
-        }
+        const elementId = scrollTargetRef.current;
+        if (isLoading || !elementId) return;
+        scrollTargetRef.current = "";
+        const timer = setTimeout(() => {
+            document.getElementById(elementId)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 600);
+        return () => clearTimeout(timer);
     }, [isLoading]);
 
     useEffect(() => {

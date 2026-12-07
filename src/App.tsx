@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { createBrowserRouter, RouterProvider, Navigate } from "react-router-dom";
@@ -6,22 +7,24 @@ import { AppProvider } from "@/contexts/AppContext";
 import { ProfileProvider } from "@/contexts/ProfileContext";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { LocomotiveScrollWrapper } from "@/components/LocomotiveScrollWrapper";
+import { PageLoading } from "@/components/shared/PageLoading";
 
-// Pages
+// Home and NotFound load with the app; every other page is split into its own
+// chunk and fetched the first time it's opened (smaller first download).
 import Home from "./pages/Home";
-import Gallery from "./pages/Gallery";
-import Shop from "./pages/Shop";
-import Profile from "./pages/Profile";
-import Calls from "./pages/Calls";
-import Saved from "./pages/Saved";
-import Inbox from "./pages/Inbox";
-import Admin from "./pages/Admin";
-import Workshelf from "./pages/Workshelf";
-import ProjectEditor from "./pages/ProjectEditor";
-import About from "./pages/About";
 import NotFound from "./pages/NotFound";
-import ClusterView from "./pages/ClusterView";
-import PublicProjectView from "./pages/PublicProjectView";
+const Gallery = lazy(() => import("./pages/Gallery"));
+const Shop = lazy(() => import("./pages/Shop"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Calls = lazy(() => import("./pages/Calls"));
+const Saved = lazy(() => import("./pages/Saved"));
+const Inbox = lazy(() => import("./pages/Inbox"));
+const Admin = lazy(() => import("./pages/Admin"));
+const Workshelf = lazy(() => import("./pages/Workshelf"));
+const ProjectEditor = lazy(() => import("./pages/ProjectEditor"));
+const About = lazy(() => import("./pages/About"));
+const ClusterView = lazy(() => import("./pages/ClusterView"));
+const PublicProjectView = lazy(() => import("./pages/PublicProjectView"));
 
 const router = createBrowserRouter([
   {
@@ -53,7 +56,11 @@ const router = createBrowserRouter([
   },
   {
     path: "/admin",
-    element: <Admin />,
+    element: (
+      <Suspense fallback={<PageLoading />}>
+        <Admin />
+      </Suspense>
+    ),
   },
 ]);
 

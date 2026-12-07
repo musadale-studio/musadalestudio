@@ -56,7 +56,7 @@ export function CreateClusterModal() {
        setSelectedProjects([]);
        setEditingCluster(null);
     }
-  }, [editingCluster, isCreateClusterModalOpen]);
+  }, [editingCluster, isCreateClusterModalOpen, setEditingCluster]);
   const [name, setName] = useState("");
   const [thumbnail, setThumbnail] = useState("");
   const [isPrivate, setIsPrivate] = useState(false);
@@ -115,7 +115,7 @@ export function CreateClusterModal() {
     if (isCreateClusterModalOpen) {
       loadProjects();
     }
-  }, [isCreateClusterModalOpen, activeWorkshelfTab]);
+  }, [isCreateClusterModalOpen, activeWorkshelfTab, editingCluster]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -58,6 +58,7 @@ src/
     auth.ts         signOut (robust)
     preview.ts      owner-only, auto-expiring editor live preview
     adminMfa.ts     admin MFA: gate state, passkey/TOTP enroll + verify, factor names
+  hooks/useLatestCallback.ts  stable callback for load functions used in effects
   integrations/supabase/  client.ts (env-driven), types.ts (HAND-WRITTEN, see below)
 supabase/
   migrations/       timestamped only; baseline 20260301000000 rebuilds the full schema
@@ -156,8 +157,10 @@ npm run test:security                     security regression (local stack must 
   the host deploys from main. Live DB has all migrations incl. 20261207 live_cleanup
   (run by the user in the SQL Editor); verified read-only: 4 unused tables locked,
   exactly 1 admin (the owner), old password table gone, is_admin requires aal2.
-- Checks: typecheck ✅ · unit tests 23/23 ✅ · build ✅ · lint 0 errors / 14 warnings ·
-  `test:security` 32/32 ✅ (local).
+- Checks (2026-12-07 cleanup pass): typecheck ✅ · unit 23/23 ✅ · build ✅ (no chunk
+  warning; pages lazy-loaded) · **lint 0 errors / 0 warnings** · `test:security` 32/32 ✅.
+- repo-clean is AHEAD of main by the cleanup pass (lint, code-splitting, scroll fix,
+  404 fix, search_path migration). Merge to main = deploy.
 - Live MFA = authenticator app (TOTP) only; passkeys not offered on this project.
 - Live DB access for Claude = Supabase dashboard in the browser pane (user signed in).
   READ via the SQL Editor is fine; WRITES to live are blocked by the permission
@@ -167,8 +170,8 @@ npm run test:security                     security regression (local stack must 
 
 1. User: open /admin on the live site, set up the authenticator app (and a backup).
 2. Confirm the live deploy finished and smoke-test the live site (needs its URL).
-3. Live tidy-up (user Run): pin search_path on handle_new_user and
-   search_users_by_muse_name (both SECURITY DEFINER, flagged by the advisor).
+3. Live tidy-up (user Run): migration 20261208000000_pin_function_search_path.sql
+   (pins handle_new_user + search_users_by_muse_name, SECURITY DEFINER).
 4. Regenerate types.ts from live (connector/CLI access to this project needed).
-5. New feature work starts from main. Optional: code-splitting (~970 kB bundle),
-   14 lint warnings, storage cleanup for cron-purged recycle-bin rows.
+5. New feature work starts from main. Optional: storage cleanup for cron-purged
+   recycle-bin rows (scheduled Edge Function).

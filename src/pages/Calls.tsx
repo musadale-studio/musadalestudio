@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { motion } from "framer-motion";
 import { EmptyGridPlaceholder } from "@/components/shared/EmptyGridPlaceholder";
 import { useApp } from "@/contexts/AppContext";
@@ -11,12 +12,6 @@ export default function Calls() {
   const { user, setIsLoginModalOpen } = useApp();
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-
-  useEffect(() => {
-    if (user && activeTab === "my-calls") {
-      fetchMyCalls();
-    }
-  }, [user, activeTab]);
 
   const fetchMyCalls = async () => {
     setIsLoading(true);
@@ -38,6 +33,14 @@ export default function Calls() {
       setIsLoading(false);
     }
   };
+
+
+  const fetchMyCallsLatest = useLatestCallback(fetchMyCalls);
+  useEffect(() => {
+    if (user && activeTab === "my-calls") {
+      fetchMyCallsLatest();
+    }
+  }, [user, activeTab, fetchMyCallsLatest]);
 
   return (
     <div className="p-6 pb-20">
