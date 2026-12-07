@@ -159,8 +159,7 @@ npm run test:security                     security regression (local stack must 
   exactly 1 admin (the owner), old password table gone, is_admin requires aal2.
 - Checks (2026-12-07 cleanup pass): typecheck ✅ · unit 23/23 ✅ · build ✅ (no chunk
   warning; pages lazy-loaded) · **lint 0 errors / 0 warnings** · `test:security` 32/32 ✅.
-- repo-clean is AHEAD of main by the cleanup pass (lint, code-splitting, scroll fix,
-  404 fix, search_path migration). Merge to main = deploy.
+- 2026-12-07: cleanup pass published: main == repo-clean (8f69989), deployed from main.
 - Live MFA = authenticator app (TOTP) only; passkeys not offered on this project.
 - Live DB access for Claude = Supabase dashboard in the browser pane (user signed in).
   READ via the SQL Editor is fine; WRITES to live are blocked by the permission

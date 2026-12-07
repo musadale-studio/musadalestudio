@@ -414,3 +414,4 @@ Audit date: 2026-11-30 (branch `repo-clean`).
   - Verified: typecheck OK, lint 0/0, unit 23/23, build OK, test:security 32/32,
     browser tour of every page (lazy chunks load), save -> scroll, admin page,
     sign-out (local dummy accounts).
+- 2026-12-07: Cleanup pass published: main fast-forwarded to repo-clean (8f69989).
