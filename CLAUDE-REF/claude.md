@@ -152,29 +152,23 @@ npm run test:security                     security regression (local stack must 
 
 ## 9. Current state (update me)
 
-- Branch `repo-clean` committed (f2d833b) and pushed to origin 2026-12-06; not merged to main.
-- Supabase connector (claude.ai) currently sees only the user's portfolio projects, NOT
-  kjpgcagmnjvsoqxzzdhv; it must be reconnected to the Musadale org before live DB work.
-- Checks (2026-12-01): typecheck ✅ · unit tests 20/20 ✅ · build ✅ ·
-  lint 0 errors / 14 warnings · `test:security` 32/32 ✅ (mutation-tested).
-- Admin auth replaced: passkey / authenticator-app MFA, server-enforced (aal2);
-  old admin password table + function deleted. Verified locally: enroll, unlock,
-  wrong code, add/remove backup factor, visitor 404. Real passkey tap = user's device.
-- Local DB freshly reset to the seed (clean dummy data, no MFA factors).
-- Live (2026-12-07): the 4 migrations ARE applied (verified read-only). Pending: user runs
-  the final cleanup + admin flag in the SQL Editor (migration 20261207000000_live_cleanup
-  + is_admin for the owner account). Live MFA = TOTP only (no passkeys offered).
+- 2026-12-07: **LIVE.** repo-clean fast-forwarded into main (86f57e4) and pushed;
+  the host deploys from main. Live DB has all migrations incl. 20261207 live_cleanup
+  (run by the user in the SQL Editor); verified read-only: 4 unused tables locked,
+  exactly 1 admin (the owner), old password table gone, is_admin requires aal2.
+- Checks: typecheck ✅ · unit tests 23/23 ✅ · build ✅ · lint 0 errors / 14 warnings ·
+  `test:security` 32/32 ✅ (local).
+- Live MFA = authenticator app (TOTP) only; passkeys not offered on this project.
 - Live DB access for Claude = Supabase dashboard in the browser pane (user signed in).
   READ via the SQL Editor is fine; WRITES to live are blocked by the permission
-  classifier, so put the SQL in the editor and let the user click Run.
+  classifier, so put SQL in the editor and the user clicks Run.
 
 ## 10. Next up (update me)
 
-1. Open PR repo-clean -> main (after live DB is migrated, merge = deploy).
-2. User: run the read-only check in live-rollout.md step 1 and share the output,
-   so Claude can confirm the 4 migrations fit live before applying them.
-3. User: live rollout (enable MFA in dashboard, apply migrations, deploy, set
-   is_admin, create passkey + backup authenticator app).
-4. Regenerate `types.ts` from the live DB (needs `npx supabase login`).
-5. Optional: scheduled Edge Function for storage cleanup of cron-purged
-   recycle-bin rows; route code-splitting (~970 kB bundle); 14 lint warnings.
+1. User: open /admin on the live site, set up the authenticator app (and a backup).
+2. Confirm the live deploy finished and smoke-test the live site (needs its URL).
+3. Live tidy-up (user Run): pin search_path on handle_new_user and
+   search_users_by_muse_name (both SECURITY DEFINER, flagged by the advisor).
+4. Regenerate types.ts from live (connector/CLI access to this project needed).
+5. New feature work starts from main. Optional: code-splitting (~970 kB bundle),
+   14 lint warnings, storage cleanup for cron-purged recycle-bin rows.

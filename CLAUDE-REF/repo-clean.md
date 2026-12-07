@@ -388,3 +388,8 @@ Audit date: 2026-11-30 (branch `repo-clean`).
   - Writing to live from Claude is blocked by the permission classifier: the cleanup
     plus the admin flag for the owner's account were put in the live SQL Editor for
     the USER to review and Run. Never write personal emails into repo files.
+- 2026-12-07: User ran the final cleanup in the live SQL Editor. Verified read-only:
+  0 rules on calls/gallery/my_workshelf/saved, 1 admin (owner), admin_credentials
+  absent, is_admin requires aal2. Still without search_path on live:
+  handle_new_user, search_users_by_muse_name (older live versions; SECURITY DEFINER),
+  to pin next. repo-clean fast-forwarded into main and pushed (86f57e4) = deploy.
